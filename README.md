@@ -32,6 +32,9 @@ let ini = Ini::parse("[metadata]\nname = example\n")?;
 assert_eq!(ini.get("metadata", "name"), Some("example"));
 ```
 
+`Ini::parse` splits on LF and CRLF. For bare CR line endings, use
+`Options::default().universal_newlines(true).parse(&contents)`.
+
 For `entry_points.txt`, use `Options` to preserve option names and accept only
 `=` separators:
 

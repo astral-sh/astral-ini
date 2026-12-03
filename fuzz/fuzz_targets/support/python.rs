@@ -59,11 +59,13 @@ pub(crate) fn compare(input: &str, lookups: &[(&str, &str)]) {
 
     ORACLE.with(|oracle| {
         let mut oracle = oracle.borrow_mut();
-        for (case_sensitive, delimiters, options) in super::support::profiles() {
+        for (case_sensitive, delimiters, universal_newlines, options) in super::support::profiles()
+        {
             let request = json!({
                 "input": input,
                 "case_sensitive": case_sensitive,
                 "delimiters": delimiters,
+                "universal_newlines": universal_newlines,
                 "lookups": lookups,
             });
             assert_eq!(

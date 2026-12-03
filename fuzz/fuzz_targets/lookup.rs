@@ -7,7 +7,7 @@ use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
     let input = String::from_utf8_lossy(data);
-    for (case_sensitive, _, options) in support::profiles() {
+    for (case_sensitive, _, _, options) in support::profiles() {
         let Ok(ini) = options.parse(&input) else {
             continue;
         };

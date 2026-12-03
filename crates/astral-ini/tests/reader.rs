@@ -3,6 +3,17 @@
 use astral_ini::{Delimiters, ErrorKind, Ini, Options};
 
 #[test]
+fn universal_newlines_are_opt_in() {
+    let input = "[s]\r\nx=1\ry=2";
+    let options = Options::default();
+    assert_eq!(Ini::parse(input).unwrap().get("s", "x"), Some("1\ry=2"));
+    assert_eq!(options.parse(input).unwrap().get("s", "y"), None);
+
+    let file = options.universal_newlines(true).parse(input).unwrap();
+    assert_eq!(file.get("s", "y"), Some("2"));
+}
+
+#[test]
 fn entry_points() {
     let ini = Options::default()
         .case_sensitive(true)

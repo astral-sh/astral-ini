@@ -1,9 +1,9 @@
 //! Read-only INI parsing for Python packaging.
 //!
-//! Parsing follows CPython 3.12's `ConfigParser(interpolation=None)`: duplicate
-//! sections and options are errors, option names are lowercased using Unicode 15,
-//! and `DEFAULT` options are inherited. Use [`Options`] for case-sensitive names
-//! and `=`-only delimiters.
+//! Parsing follows CPython 3.12's `ConfigParser(interpolation=None).read_string`.
+//! Duplicate sections and options are errors, option names are lowercased using
+//! Unicode 15, and `DEFAULT` options are inherited. Use [`Options`] for
+//! case-sensitive names, `=`-only delimiters, and universal newlines.
 //!
 //! ```
 //! use astral_ini::{Delimiters, Options};
@@ -45,6 +45,7 @@ pub enum Delimiters {
 pub struct Options {
     case_sensitive: bool,
     delimiters: Delimiters,
+    universal_newlines: bool,
 }
 
 impl Options {
@@ -62,13 +63,28 @@ impl Options {
         self
     }
 
-    /// Parse UTF-8 text with universal newlines (`LF`, `CRLF`, or `CR`).
+    /// Treat bare CR as a line ending in addition to LF and CRLF.
+    #[must_use]
+    pub const fn universal_newlines(mut self, enabled: bool) -> Self {
+        self.universal_newlines = enabled;
+        self
+    }
+
+    /// Parse UTF-8 text, splitting on LF and CRLF by default.
     ///
     /// Names and single-line values borrow the input when normalization is not
     /// required. Continuations are joined with `\n`. Errors contain a one-based
     /// line number; malformed lines are deferred as in Python's parser, so a
     /// later duplicate can take precedence.
     pub fn parse(self, input: &str) -> Result<Ini<'_>, Error> {
+        if self.universal_newlines {
+            self.parse_lines(Lines(input))
+        } else {
+            self.parse_lines(input.lines())
+        }
+    }
+
+    fn parse_lines<'a>(self, lines: impl Iterator<Item = &'a str>) -> Result<Ini<'a>, Error> {
         let mut ini = Ini {
             sections: IndexMap::default(),
             defaults: IndexMap::default(),
@@ -80,7 +96,7 @@ impl Options {
         let mut blanks = 0;
         let mut invalid = None;
 
-        for (index, line) in Lines(input).enumerate() {
+        for (index, line) in lines.enumerate() {
             let line_number = index + 1;
             let value = line.trim_matches(whitespace);
             if value.starts_with(['#', ';']) {
