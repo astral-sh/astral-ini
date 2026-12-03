@@ -171,7 +171,11 @@ def inputs():
 
 
 def cases():
+    seen = set()
     for name, source in inputs():
+        if source in seen:
+            continue
+        seen.add(source)
         # Keep the file corpus and compare string semantics wherever CR occurs.
         modes = (True, False) if "\r" in source else (True,)
         for universal_newlines, case_sensitive, delimiters in itertools.product(

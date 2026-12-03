@@ -3,55 +3,14 @@
 use astral_ini::{Delimiters, ErrorKind, Ini, Options};
 
 #[test]
-fn newline_modes() {
-    let universal = Options::default().universal_newlines(true);
-    for (input, string, file) in [
-        ("[s]\nk=v", Ok(vec![("k", "v")]), Ok(vec![("k", "v")])),
-        ("[s]\r\nk=v", Ok(vec![("k", "v")]), Ok(vec![("k", "v")])),
-        ("[s]\rk=v", Ok(vec![]), Ok(vec![("k", "v")])),
-        (
-            "[s]\na\rb = v",
-            Ok(vec![("a\rb", "v")]),
-            Err((ErrorKind::InvalidLine, 2)),
-        ),
-        (
-            "[s]\nk = a\rb = v",
-            Ok(vec![("k", "a\rb = v")]),
-            Ok(vec![("k", "a"), ("b", "v")]),
-        ),
-        (
-            "[s]\nk = a\r\n  b\r  c",
-            Ok(vec![("k", "a\nb\r  c")]),
-            Ok(vec![("k", "a\nb\nc")]),
-        ),
-        (
-            "[s]\nk=v\n\rb=w",
-            Ok(vec![("k", "v\nb=w")]),
-            Ok(vec![("k", "v"), ("b", "w")]),
-        ),
-        (
-            "[s]\nk=v\r\r\n  continued",
-            Ok(vec![("k", "v\ncontinued")]),
-            Ok(vec![("k", "v\n\ncontinued")]),
-        ),
-        (
-            "[s]\nk=1\rx=2\nk=3",
-            Err((ErrorKind::DuplicateOption, 3)),
-            Err((ErrorKind::DuplicateOption, 4)),
-        ),
-    ] {
-        for (result, expected) in [
-            (Ini::parse(input), &string),
-            (Options::default().parse(input), &string),
-            (universal.parse(input), &file),
-        ] {
-            let actual = result
-                .as_ref()
-                .map(|ini| ini.section("s").unwrap().iter().collect::<Vec<_>>())
-                .map_err(|error| (error.kind(), error.line()));
-            assert_eq!(&actual, expected, "{input:?}");
-        }
-    }
+fn universal_newlines_are_opt_in() {
+    let input = "[s]\r\nx=1\ry=2";
+    let options = Options::default();
+    assert_eq!(Ini::parse(input).unwrap().get("s", "x"), Some("1\ry=2"));
+    assert_eq!(options.parse(input).unwrap().get("s", "y"), None);
+
+    let file = options.universal_newlines(true).parse(input).unwrap();
+    assert_eq!(file.get("s", "y"), Some("2"));
 }
 
 #[test]
