@@ -1,8 +1,9 @@
 #![no_main]
 
-#[path = "support/python.rs"]
-mod python;
-mod support;
+#[path = "support/oracle.rs"]
+mod oracle;
+#[path = "support/profile.rs"]
+mod profile;
 
 use libfuzzer_sys::fuzz_target;
 
@@ -17,7 +18,9 @@ fuzz_target!(|data: &[u8]| {
     let endings = ["\n", "\r", "\r\n"];
     let mut input = String::from("[DEFAULT]\nbase = default\n[section]\n");
     // Bound generated work independently of the raw-input fuzz target.
-    for chunk in data.as_chunks::<4>().0.iter().take(128) {
+    let (chunks, _) = data.as_chunks::<4>();
+    let lines = chunks.iter().take(128);
+    for chunk in lines {
         let name = names[usize::from(chunk[1]) % names.len()];
         let value = values[usize::from(chunk[2]) % values.len()];
         let line = match chunk[0] % 12 {
@@ -37,5 +40,5 @@ fuzz_target!(|data: &[u8]| {
         input.push_str(&line);
         input.push_str(endings[usize::from(chunk[3]) % endings.len()]);
     }
-    python::compare(&input, &[]);
+    oracle::compare(&input, &[]);
 });

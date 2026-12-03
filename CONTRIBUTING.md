@@ -1,11 +1,20 @@
 # Contributing
 
+## Rust style
+
+Follow [Google's Rust style guide](https://google.github.io/styleguide/rustguide.html).
+Format both workspaces with the stable toolchain pinned in `rust-toolchain.toml`.
+Keep each `use` statement to one module and write hex digits in lowercase.
+The rustfmt options for those rules and for formatting macro matchers require
+nightly.
+
 ## Checks
 
 ```console
 cargo test --workspace --all-targets --all-features --locked
 cargo test --workspace --doc --all-features --locked
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo clippy --manifest-path fuzz/Cargo.toml --all-targets --locked -- -D warnings
 cargo fmt --all --check
 cargo fmt --manifest-path fuzz/Cargo.toml --all --check
 ```

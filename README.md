@@ -32,21 +32,19 @@ let ini = Ini::parse("[metadata]\nname = example\n")?;
 assert_eq!(ini.get("metadata", "name"), Some("example"));
 ```
 
-`Ini::parse` splits on LF and CRLF. For bare CR line endings, use
-`Options::default().universal_newlines(true).parse(&contents)`.
+`Ini::parse` splits on LF and CRLF. To recognize bare CR as well, set
+`newlines` to `Newlines::Universal` in `ParseOptions` and use `Ini::parse_with`.
 
-For `entry_points.txt`, use `Options` to preserve option names and accept only
-`=` separators:
+`ParseOptions::ENTRY_POINTS` preserves option names and accepts only `=`
+separators in `entry_points.txt`.
 
 ```rust
-use astral_ini::{Delimiters, Options};
+use astral_ini::{Ini, ParseOptions};
 
-let ini = Options::default()
-    .case_sensitive(true)
-    .delimiters(Delimiters::Equals)
-    .parse("[console_scripts]\nhello = example:main\n")?;
+let input = "[console_scripts]\nHello = example:main\n";
+let ini = Ini::parse_with(input, ParseOptions::ENTRY_POINTS)?;
 
-assert_eq!(ini.get("console_scripts", "hello"), Some("example:main"));
+assert_eq!(ini.get("console_scripts", "Hello"), Some("example:main"));
 ```
 
 `Ini::parse` follows Python's `ConfigParser(interpolation=None)`, with

@@ -15,6 +15,12 @@ astral-ini = { path = "../crates/astral-ini" }
 libfuzzer-sys = "0.4"
 serde_json = { version = "1.0", default-features = false, features = ["std"] }
 
+[lints.clippy]
+absolute_paths = "warn"
+dbg_macro = "warn"
+unwrap_used = "warn"
+wildcard_imports = "warn"
+
 [[bin]]
 name = "reader"
 path = "fuzz_targets/reader.rs"

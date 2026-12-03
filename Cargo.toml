@@ -25,7 +25,15 @@ unreachable_pub = "warn"
 missing_docs = "warn"
 
 [workspace.lints.clippy]
+absolute_paths = "warn"
 dbg_macro = "warn"
+exhaustive_enums = "warn"
+exhaustive_structs = "warn"
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
+must_use_candidate = "warn"
+unwrap_used = "warn"
+wildcard_imports = "warn"
 
 [profile.release]
 lto = "thin"

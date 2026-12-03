@@ -1,18 +1,20 @@
 //! Count system-allocator requests separately from timing benchmarks.
 
-#[path = "../benches/support/mod.rs"]
-mod support;
+#[path = "../benches/parse/case.rs"]
+mod case;
+
+use std::alloc::System;
 
 use serde_json::json;
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
-use std::alloc::System;
-use support::{Mode, Parser};
+
+use crate::case::{Mode, Parser};
 
 #[global_allocator]
 static ALLOCATOR: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
 
 fn main() {
-    for case in support::cases() {
+    for case in case::all() {
         case.validate();
         for parser in Parser::ALL {
             for mode in Mode::ALL {
