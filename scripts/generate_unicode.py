@@ -69,11 +69,11 @@ def generate():
         "",
         "pub(super) const LOWERCASE: &[(u32, u32, u32, i32)] = &[",
     ]
-    lines.extend(f"    (0x{start:X}, 0x{end:X}, {step}, {offset})," for start, end, step, offset in lower_ranges)
+    lines.extend(f"    (0x{start:x}, 0x{end:x}, {step}, {offset})," for start, end, step, offset in lower_ranges)
     lines.append("];")
     for name, values in (("CASED", cased), ("CASE_IGNORABLE", ignorable)):
         lines.extend(("", f"pub(super) const {name}: &[(u32, u32)] = &["))
-        lines.extend(f"    (0x{start:X}, 0x{end:X})," for start, end in ranges(values))
+        lines.extend(f"    (0x{start:x}, 0x{end:x})," for start, end in ranges(values))
         lines.append("];")
     return "\n".join(lines) + "\n"
 
