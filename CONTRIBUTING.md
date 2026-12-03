@@ -34,11 +34,9 @@ measurements.
 
 The byte-input targets replace invalid UTF-8 with U+FFFD before parsing: the
 library accepts Rust strings, so decoding invalid bytes is the caller's policy.
-The differential targets check all eight combinations of option-name casing,
-delimiters, and newline handling through a persistent Python process. They use
-`ConfigParser.read_string` by default and `ConfigParser.read_file` with universal
-newlines enabled. The structured target generates at most 128 lines per input
-to bound fuzzing work.
+The differential targets check all eight combinations of casing, delimiters,
+and newlines in a persistent Python process. The structured target generates
+at most 128 lines per input; this bounds fuzzing work, not the parser API.
 
 The seed corpus includes all Python conformance inputs, captured uv workloads,
 invalid UTF-8 sequences, lookup hits and misses, and grammar rules. Install a
