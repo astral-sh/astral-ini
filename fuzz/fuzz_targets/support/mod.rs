@@ -1,21 +1,25 @@
 use astral_ini::{Delimiters, ErrorKind, Options};
 use serde_json::{Value, json};
 
-pub(crate) fn profiles() -> impl Iterator<Item = (bool, &'static str, Options)> {
+pub(crate) fn profiles() -> impl Iterator<Item = (bool, &'static str, bool, Options)> {
     [false, true].into_iter().flat_map(|case_sensitive| {
         [
             ("=", Delimiters::Equals),
             ("=:", Delimiters::EqualsAndColon),
         ]
         .into_iter()
-        .map(move |(name, delimiters)| {
-            (
-                case_sensitive,
-                name,
-                Options::default()
-                    .case_sensitive(case_sensitive)
-                    .delimiters(delimiters),
-            )
+        .flat_map(move |(name, delimiters)| {
+            let options = Options::default()
+                .case_sensitive(case_sensitive)
+                .delimiters(delimiters);
+            [false, true].map(|universal_newlines| {
+                (
+                    case_sensitive,
+                    name,
+                    universal_newlines,
+                    options.universal_newlines(universal_newlines),
+                )
+            })
         })
     })
 }

@@ -14,6 +14,7 @@ struct Case {
     input: String,
     case_sensitive: bool,
     delimiters: String,
+    universal_newlines: bool,
     expected: Expected,
 }
 
@@ -40,11 +41,12 @@ fn python_conformance() {
     let fixtures: Fixtures = serde_json::from_str(include_str!("fixtures/python.json")).unwrap();
     for case in fixtures.cases {
         let context = format!(
-            "{} (case_sensitive={}, delimiters={})",
-            case.name, case.case_sensitive, case.delimiters
+            "{} (case_sensitive={}, delimiters={}, universal_newlines={})",
+            case.name, case.case_sensitive, case.delimiters, case.universal_newlines
         );
         let options = Options::default()
             .case_sensitive(case.case_sensitive)
+            .universal_newlines(case.universal_newlines)
             .delimiters(if case.delimiters == "=" {
                 Delimiters::Equals
             } else {

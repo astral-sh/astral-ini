@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the reader with CPython's raw ConfigParser file semantics."""
+"""Compare the reader with CPython's ConfigParser on strings and text files."""
 
 import argparse
 import configparser
@@ -22,8 +22,12 @@ def parse(request):
     )
     if request["case_sensitive"]:
         parser.optionxform = str
+    text = request["input"]
     try:
-        parser.read_file(io.StringIO(request["input"], newline=None))
+        if request.get("universal_newlines", False):
+            parser.read_file(io.StringIO(text, newline=None))
+        else:
+            parser.read_string(text)
     except configparser.MissingSectionHeaderError as error:
         return {"error": {"kind": "MissingSection", "line": error.lineno}}
     except configparser.DuplicateSectionError as error:
@@ -130,10 +134,17 @@ def inputs():
         yield "workload-" + entry["file"], data.decode("utf-8")
 
     for newline in ("\n", "\r\n", "\r"):
+        yield f"header-option-{newline!r}", f"[s]{newline}k=v"
         for name in ("entry-points", "externally-managed", "setup-cfg", "blank-continuation", "invalid-before-duplicate-option"):
             yield f"newlines-{name}-{newline!r}", focused[name].replace("\n", newline)
     yield "mixed-newlines", "[s]\ra=1\r\nb=2\nc=3\r\n d\r"
     yield "carriage-return-header", "[s\r]\na=1\n"
+    yield "carriage-return-entry-point", "[console_scripts]\rbad+key = pkg:main"
+    yield "carriage-return-key", "[s]\na\rb = v"
+    yield "carriage-return-value", "[s]\nk = a\rb = v"
+    yield "carriage-return-whitespace", "[s]\nk\r=\rv\r"
+    yield "carriage-return-continuation", "[s]\nk = a\r\n  b\r  c"
+    yield "carriage-return-duplicate", "[s]\nk=1\rx=2\nk=3"
 
     whitespace = ("", " ", "\t", "  ", "\u00a0", "\u2003", "\x1c")
     for index, (first, second, third) in enumerate(itertools.product(whitespace, repeat=3)):
@@ -159,11 +170,16 @@ def inputs():
 
 def cases():
     for name, source in inputs():
-        for case_sensitive, delimiters in itertools.product((False, True), ("=", "=:")):
+        # Keep the file corpus and compare string semantics wherever CR occurs.
+        modes = (True, False) if "\r" in source else (True,)
+        for universal_newlines, case_sensitive, delimiters in itertools.product(
+            modes, (False, True), ("=", "=:")
+        ):
             request = {
                 "input": source,
                 "case_sensitive": case_sensitive,
                 "delimiters": delimiters,
+                "universal_newlines": universal_newlines,
             }
             yield {"name": name, **request, "expected": parse(request)}
 

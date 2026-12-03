@@ -20,7 +20,8 @@ A high-performance INI parser designed for Python packaging.
 ## Example usage
 
 Use `Ini` to read UTF-8 text and look up values. Names and values borrow the
-input where possible.
+input where possible. By default, LF and CRLF end a line, as in Python's
+`ConfigParser.read_string`. A bare CR stays on the same line.
 
 For example, to read a package name from `setup.cfg`:
 
@@ -30,6 +31,15 @@ use astral_ini::Ini;
 let ini = Ini::parse("[metadata]\nname = example\n")?;
 
 assert_eq!(ini.get("metadata", "name"), Some("example"));
+```
+
+To read files that use bare CR as a line ending, enable universal newlines.
+
+```rust
+use astral_ini::Options;
+
+let contents = std::fs::read_to_string("setup.cfg")?;
+let ini = Options::default().universal_newlines(true).parse(&contents)?;
 ```
 
 For `entry_points.txt`, use `Options` to preserve option names and accept only

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+
+- `Ini::parse` and `Options::default().parse` now split on LF and CRLF, matching
+  Python's `ConfigParser.read_string`. To keep treating bare CR as a line
+  ending, use `Options::default().universal_newlines(true).parse(&contents)`.
+
 ## 0.0.1
 
 Released on 2026-10-08.
