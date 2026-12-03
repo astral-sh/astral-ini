@@ -25,6 +25,16 @@ fn newline_modes() {
             Ok(vec![("k", "a\nb\nc")]),
         ),
         (
+            "[s]\nk=v\n\rb=w",
+            Ok(vec![("k", "v\nb=w")]),
+            Ok(vec![("k", "v"), ("b", "w")]),
+        ),
+        (
+            "[s]\nk=v\r\r\n  continued",
+            Ok(vec![("k", "v\ncontinued")]),
+            Ok(vec![("k", "v\n\ncontinued")]),
+        ),
+        (
             "[s]\nk=1\rx=2\nk=3",
             Err((ErrorKind::DuplicateOption, 3)),
             Err((ErrorKind::DuplicateOption, 4)),

@@ -144,6 +144,8 @@ def inputs():
     yield "carriage-return-value", "[s]\nk = a\rb = v"
     yield "carriage-return-whitespace", "[s]\nk\r=\rv\r"
     yield "carriage-return-continuation", "[s]\nk = a\r\n  b\r  c"
+    yield "carriage-return-indent", "[s]\nk=v\n\rb=w"
+    yield "carriage-return-before-crlf", "[s]\nk=v\r\r\n  continued"
     yield "carriage-return-duplicate", "[s]\nk=1\rx=2\nk=3"
 
     whitespace = ("", " ", "\t", "  ", "\u00a0", "\u2003", "\x1c")
