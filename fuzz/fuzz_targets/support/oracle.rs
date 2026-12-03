@@ -1,9 +1,13 @@
 use std::cell::RefCell;
-use std::io::{BufRead, BufReader, Write};
+use std::env;
+use std::io::BufReader;
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+use astral_ini::Delimiters;
 use serde_json::{Value, json};
+
+use crate::profile;
 
 struct Oracle {
     child: Child,
@@ -13,7 +17,7 @@ struct Oracle {
 
 impl Oracle {
     fn start() -> Self {
-        let python = std::env::var_os("ASTRAL_INI_PYTHON").unwrap_or_else(|| "python3".into());
+        let python = env::var_os("ASTRAL_INI_PYTHON").unwrap_or_else(|| "python3".into());
         let mut child = Command::new(python)
             .arg("-u")
             .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("python_oracle.py"))
@@ -21,8 +25,8 @@ impl Oracle {
             .stdout(Stdio::piped())
             .spawn()
             .expect("start Python ConfigParser oracle");
-        let input = child.stdin.take().unwrap();
-        let output = BufReader::new(child.stdout.take().unwrap());
+        let input = child.stdin.take().expect("oracle stdin is piped");
+        let output = BufReader::new(child.stdout.take().expect("oracle stdout is piped"));
         Self {
             child,
             input,
@@ -31,14 +35,19 @@ impl Oracle {
     }
 
     fn inspect(&mut self, request: &Value) -> Value {
-        serde_json::to_writer(&mut self.input, request).unwrap();
-        writeln!(self.input).unwrap();
-        self.input.flush().unwrap();
+        use std::io::{BufRead, Write};
+
+        serde_json::to_writer(&mut self.input, request).expect("write request to Python oracle");
+        writeln!(self.input).expect("terminate Python oracle request");
+        self.input.flush().expect("flush Python oracle request");
         let mut response = String::new();
+        let bytes = self
+            .output
+            .read_line(&mut response)
+            .expect("read Python oracle response");
         assert_ne!(
-            self.output.read_line(&mut response).unwrap(),
-            0,
-            "Python oracle exited"
+            bytes, 0,
+            "Python oracle exited before replying to {request}"
         );
         serde_json::from_str(&response).expect("Python oracle returned JSON")
     }
@@ -59,17 +68,20 @@ pub(crate) fn compare(input: &str, lookups: &[(&str, &str)]) {
 
     ORACLE.with(|oracle| {
         let mut oracle = oracle.borrow_mut();
-        for (case_sensitive, delimiters, universal_newlines, options) in super::support::profiles()
-        {
+        for profile in profile::all() {
+            let delimiters = match profile.delimiters {
+                Delimiters::Equals => "=",
+                Delimiters::EqualsAndColon => "=:",
+            };
             let request = json!({
                 "input": input,
-                "case_sensitive": case_sensitive,
+                "case_sensitive": profile.case_sensitive,
                 "delimiters": delimiters,
-                "universal_newlines": universal_newlines,
+                "universal_newlines": profile.universal_newlines,
                 "lookups": lookups,
             });
             assert_eq!(
-                super::support::snapshot(input, options, lookups),
+                profile.snapshot(input, lookups),
                 oracle.inspect(&request),
                 "{request}"
             );

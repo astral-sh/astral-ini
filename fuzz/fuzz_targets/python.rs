@@ -1,11 +1,12 @@
 #![no_main]
 
-#[path = "support/python.rs"]
-mod python;
-mod support;
+#[path = "support/oracle.rs"]
+mod oracle;
+#[path = "support/profile.rs"]
+mod profile;
 
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
-    python::compare(&String::from_utf8_lossy(data), &[]);
+    oracle::compare(&String::from_utf8_lossy(data), &[]);
 });
