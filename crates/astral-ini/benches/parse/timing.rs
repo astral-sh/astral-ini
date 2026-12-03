@@ -1,30 +1,20 @@
-//! Interleaved parser timings with raw samples as JSON lines.
-
-mod support;
-
+use std::env;
 use std::time::{Duration, Instant};
 
 use serde_json::json;
-use support::{Case, Mode, Parser};
 
-#[cfg(all(
-    feature = "benchmark-jemalloc",
-    target_os = "linux",
-    any(target_arch = "x86_64", target_arch = "aarch64")
-))]
-#[global_allocator]
-static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
+use crate::case::{self, Case, Mode, Parser};
 
-fn main() {
-    let mut rounds = 6;
-    let mut samples = 19;
-    let mut sample_ms = 3;
-    let mut warmup_ms = 10;
+pub(crate) fn run(allocator: &str) {
+    let mut rounds: usize = 6;
+    let mut samples: usize = 19;
+    let mut sample_ms: u64 = 3;
+    let mut warmup_ms: u64 = 10;
     let mut case_filter = String::new();
     let mut parser_filter = String::new();
     let mut mode_filter = String::new();
     let mut list = cfg!(debug_assertions);
-    let mut args = std::env::args().skip(1);
+    let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--bench" => {}
@@ -63,8 +53,11 @@ fn main() {
             _ => panic!("unknown argument: {arg}"),
         }
     }
-    assert!(rounds > 0 && samples > 0 && sample_ms > 0);
-    let cases: Vec<_> = support::cases()
+    assert!(
+        rounds > 0 && samples > 0 && sample_ms > 0,
+        "--rounds, --samples, and --sample-ms must be positive"
+    );
+    let cases: Vec<_> = case::all()
         .into_iter()
         .filter(|case| case.name.contains(&case_filter))
         .collect();
@@ -92,15 +85,6 @@ fn main() {
     if list {
         return;
     }
-    let allocator = if cfg!(all(
-        feature = "benchmark-jemalloc",
-        target_os = "linux",
-        any(target_arch = "x86_64", target_arch = "aarch64")
-    )) {
-        "jemalloc"
-    } else {
-        "system"
-    };
     for round in 0..rounds {
         for (index, case) in cases.iter().enumerate() {
             for mode in &modes {
