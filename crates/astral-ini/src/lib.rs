@@ -16,6 +16,7 @@
 
 mod error;
 mod ini;
+mod lines;
 mod parse_options;
 mod unicode;
 mod unicode_data;

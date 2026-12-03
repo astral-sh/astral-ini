@@ -71,12 +71,24 @@ fn inherited_defaults_and_multiline_values() {
 }
 
 #[test]
+fn indentation_counts_unicode_characters() -> Result<(), Error> {
+    let ini = Ini::parse("[s]\n\u{2003}x=1\n\t\n# comment\n\t\t2\n\ty=3\n\u{2003}z=4\n")?;
+    let section = ini.section("s").expect("the input defines s");
+    assert_eq!(
+        section.iter().collect::<Vec<_>>(),
+        [("x", "1\n\n2"), ("y", "3"), ("z", "4")]
+    );
+    Ok(())
+}
+
+#[test]
 fn errors_preserve_python_precedence() {
     for (input, kind, line) in [
         ("name=example\n", ErrorKind::MissingSection, 1),
         ("[s]\ninvalid\na=1\nA=2\n", ErrorKind::DuplicateOption, 4),
         ("[s]\n=1\n  =2\n", ErrorKind::DuplicateOption, 3),
         ("[s]\ninvalid\n[s]\n", ErrorKind::DuplicateSection, 3),
+        ("[s]\n    a=1\ninvalid\n [s]\n", ErrorKind::InvalidLine, 3),
         ("[s]\ninvalid\nother invalid\n", ErrorKind::InvalidLine, 2),
     ] {
         let Err(error) = Ini::parse(input) else {

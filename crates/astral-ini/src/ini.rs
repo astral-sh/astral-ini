@@ -1,10 +1,11 @@
 use std::borrow::Cow;
-use std::{iter, mem};
 
 use indexmap::IndexMap;
+use indexmap::map::Entry;
 use rustc_hash::FxBuildHasher;
 
-use crate::{Delimiters, Error, ErrorKind, Newlines, OptionNames, ParseOptions};
+use crate::lines::Lines;
+use crate::{Error, ErrorKind, OptionNames, ParseOptions};
 
 type Properties<'input> = IndexMap<Cow<'input, str>, Cow<'input, str>, FxBuildHasher>;
 
@@ -40,100 +41,55 @@ impl<'input> Ini<'input> {
     /// listed in [`ErrorKind`]. As in Python, a duplicate section or option
     /// takes precedence over an earlier [`ErrorKind::InvalidLine`].
     pub fn parse_with(input: &'input str, options: ParseOptions) -> Result<Self, Error> {
-        match options.newlines {
-            Newlines::LfOrCrLf => Self::parse_lines(input.lines(), options),
-            Newlines::Universal => Self::parse_lines(UniversalLines { remaining: input }, options),
-        }
-    }
-
-    fn parse_lines(
-        lines: impl Iterator<Item = &'input str>,
-        options: ParseOptions,
-    ) -> Result<Self, Error> {
-        let mut ini = Ini {
+        let mut ini = Self {
             sections: IndexMap::default(),
-            defaults: IndexMap::default(),
+            defaults: Properties::default(),
             option_names: options.option_names,
         };
-        let mut section = None;
-        let mut option = None;
+        let mut lines = Lines::new(input, options.newlines);
+        let Some(first) = lines.next() else {
+            return Ok(ini);
+        };
+        let Some(name) = first.section_name() else {
+            return Err(Error::new(ErrorKind::MissingSection, first.number));
+        };
+        let mut section = ini.start_section(name, first.number)?;
+        let mut current_value: Option<&mut Cow<'input, str>> = None;
         let mut indent = 0;
-        let mut blanks = 0;
-        let mut invalid = None;
+        let mut first_invalid_line = None;
 
-        for (index, line) in lines.enumerate() {
-            let line_number = index + 1;
-            let value = line.trim_matches(whitespace);
-            if value.starts_with(['#', ';']) {
-                continue;
-            }
-            if value.is_empty() {
-                if option.is_some() {
-                    blanks += 1;
-                }
-                continue;
-            }
-            let current_indent = line.chars().take_while(|&c| whitespace(c)).count();
-            if let (Some(section), Some(option)) = (section, option)
-                && current_indent > indent
+        for line in lines {
+            if let Some(value) = &mut current_value
+                && line.indent > indent
             {
-                let properties = ini.properties_mut(section);
-                let (_, previous) = properties
-                    .get_index_mut(option)
-                    .expect("the current option was inserted in this section");
-                let previous = previous.to_mut();
-                previous.reserve(blanks + 1 + value.len());
-                previous.extend(iter::repeat_n('\n', blanks + 1));
-                previous.push_str(value);
-                blanks = 0;
+                line.append_to(value.to_mut());
                 continue;
             }
-            indent = current_indent;
-            blanks = 0;
-            if let Some(header) = value.strip_prefix('[')
-                && let Some((name, _)) = header.rsplit_once(']')
-                && !name.is_empty()
-            {
-                section = Some(if name == "DEFAULT" {
-                    SectionIndex::Defaults
-                } else {
-                    let (index, replaced) = ini.sections.insert_full(name, IndexMap::default());
-                    if replaced.is_some() {
-                        return Err(Error::new(ErrorKind::DuplicateSection, line_number));
-                    }
-                    SectionIndex::Named(index)
-                });
-                option = None;
+            indent = line.indent;
+            if let Some(name) = line.section_name() {
+                section = ini.start_section(name, line.number)?;
+                current_value = None;
                 continue;
             }
-            let Some(section) = section else {
-                return Err(Error::new(ErrorKind::MissingSection, line_number));
-            };
-            let delimiter = match options.delimiters {
-                Delimiters::Equals => memchr::memchr(b'=', value.as_bytes()),
-                Delimiters::EqualsAndColon => memchr::memchr2(b'=', b':', value.as_bytes()),
-            };
-            let Some(delimiter) = delimiter else {
-                invalid.get_or_insert(Error::new(ErrorKind::InvalidLine, line_number));
+            let Some((name, value)) = line.split_option(options.delimiters) else {
+                // Python keeps the preceding option active at the new indentation.
+                first_invalid_line.get_or_insert(line.number);
                 continue;
             };
-            let name = value[..delimiter].trim_end_matches(whitespace);
             let has_name = !name.is_empty();
             if !has_name {
                 // Python still records the empty name for duplicate detection.
-                invalid.get_or_insert(Error::new(ErrorKind::InvalidLine, line_number));
+                first_invalid_line.get_or_insert(line.number);
             }
             let name = options.option_names.normalize(name);
-            let value = value[delimiter + 1..].trim_start_matches(whitespace);
-            let properties = ini.properties_mut(section);
-            let (index, replaced) = properties.insert_full(name, Cow::Borrowed(value));
-            if replaced.is_some() {
-                return Err(Error::new(ErrorKind::DuplicateOption, line_number));
-            }
-            option = has_name.then_some(index);
+            let Entry::Vacant(entry) = section.entry(name) else {
+                return Err(Error::new(ErrorKind::DuplicateOption, line.number));
+            };
+            let value = entry.insert(Cow::Borrowed(value));
+            current_value = has_name.then_some(value);
         }
-        if let Some(error) = invalid {
-            return Err(error);
+        if let Some(line) = first_invalid_line {
+            return Err(Error::new(ErrorKind::InvalidLine, line));
         }
         Ok(ini)
     }
@@ -177,17 +133,18 @@ impl<'input> Ini<'input> {
         }
     }
 
-    fn properties_mut(&mut self, section: SectionIndex) -> &mut Properties<'input> {
-        match section {
-            SectionIndex::Defaults => &mut self.defaults,
-            SectionIndex::Named(index) => {
-                let (_, properties) = self
-                    .sections
-                    .get_index_mut(index)
-                    .expect("sections are never removed during parsing");
-                properties
-            }
+    fn start_section(
+        &mut self,
+        name: &'input str,
+        line: usize,
+    ) -> Result<&mut Properties<'input>, Error> {
+        if name == "DEFAULT" {
+            return Ok(&mut self.defaults);
         }
+        let Entry::Vacant(entry) = self.sections.entry(name) else {
+            return Err(Error::new(ErrorKind::DuplicateSection, line));
+        };
+        Ok(entry.insert(Properties::default()))
     }
 }
 
@@ -224,39 +181,5 @@ impl<'ini> Section<'ini, '_> {
             .iter()
             .chain(inherited)
             .map(|(name, value)| (name.as_ref(), value.as_ref()))
-    }
-}
-
-#[derive(Clone, Copy)]
-enum SectionIndex {
-    Defaults,
-    Named(usize),
-}
-
-/// Python's `str.isspace()` also includes the ASCII information separators.
-fn whitespace(c: char) -> bool {
-    c.is_whitespace() || matches!(c, '\u{1c}'..='\u{1f}')
-}
-
-/// File-style universal newlines without treating other Unicode whitespace as a line break.
-struct UniversalLines<'input> {
-    remaining: &'input str,
-}
-
-impl<'input> Iterator for UniversalLines<'input> {
-    type Item = &'input str;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.remaining.is_empty() {
-            return None;
-        }
-        let bytes = self.remaining.as_bytes();
-        let Some(end) = memchr::memchr2(b'\r', b'\n', bytes) else {
-            return Some(mem::take(&mut self.remaining));
-        };
-        let line = &self.remaining[..end];
-        let crlf = bytes[end] == b'\r' && bytes.get(end + 1) == Some(&b'\n');
-        self.remaining = &self.remaining[end + 1 + usize::from(crlf)..];
-        Some(line)
     }
 }
