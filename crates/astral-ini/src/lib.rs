@@ -18,9 +18,11 @@ mod error;
 mod ini;
 mod lines;
 mod parse_options;
+mod section;
 mod unicode;
 mod unicode_data;
 
 pub use error::{Error, ErrorKind};
-pub use ini::{Ini, Section};
+pub use ini::Ini;
 pub use parse_options::{Delimiters, Newlines, OptionNames, ParseOptions};
+pub use section::{Section, SectionIter};

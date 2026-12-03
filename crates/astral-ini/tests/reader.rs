@@ -1,6 +1,6 @@
 //! Public reader contracts for Python packaging inputs.
 
-use astral_ini::{Error, ErrorKind, Ini, Newlines, ParseOptions};
+use astral_ini::{Error, ErrorKind, Ini, Newlines, ParseOptions, Section};
 
 #[test]
 fn universal_newlines_are_opt_in() -> Result<(), Error> {
@@ -66,8 +66,30 @@ fn inherited_defaults_and_multiline_values() {
     assert_eq!(ini.get("externally-managed", "shared"), Some("local"));
     assert_eq!(ini.get("empty", "shared"), Some("default"));
     assert_eq!(ini.get("missing", "shared"), None);
-    let defaults = ini.section("DEFAULT").expect("DEFAULT is always present");
+    let defaults = ini.defaults();
+    assert_eq!(defaults.get("Shared"), Some("default"));
     assert_eq!(defaults.iter().collect::<Vec<_>>(), [("shared", "default")]);
+}
+
+#[test]
+fn section_iterators_outlive_the_view() -> Result<(), Error> {
+    let ini = Ini::parse("[s]\nlocal=1\nKey=2\n[DEFAULT]\nKEY=3\nshared=4\n[t]\n")?;
+    let mut sections = ini.sections();
+    assert_eq!(sections.len(), 2);
+    assert_eq!(sections.next_back().map(|(name, _)| name), Some("t"));
+    let mut items = {
+        let section: Section<'_> = ini.section("s").expect("the input defines s");
+        assert!((&section).into_iter().eq(section));
+        section.iter()
+    };
+    assert_eq!(items.next(), Some(("local", "1")));
+    assert_eq!(items.next(), Some(("key", "2")));
+    assert_eq!(items.next(), Some(("shared", "4")));
+    assert_eq!(items.next(), None);
+    assert_eq!(items.next(), None);
+    let defaults = ini.section("DEFAULT").expect("DEFAULT is always present");
+    assert!(defaults.iter().eq(ini.defaults()));
+    Ok(())
 }
 
 #[test]

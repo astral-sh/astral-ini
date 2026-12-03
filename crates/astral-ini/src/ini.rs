@@ -5,9 +5,8 @@ use indexmap::map::Entry;
 use rustc_hash::FxBuildHasher;
 
 use crate::lines::Lines;
-use crate::{Error, ErrorKind, OptionNames, ParseOptions};
-
-type Properties<'input> = IndexMap<Cow<'input, str>, Cow<'input, str>, FxBuildHasher>;
+use crate::section::Properties;
+use crate::{Error, ErrorKind, OptionNames, ParseOptions, Section};
 
 /// An immutable INI document whose strings borrow the input where possible.
 #[derive(Debug, Clone)]
@@ -95,28 +94,30 @@ impl<'input> Ini<'input> {
     }
 
     /// Return sections in input order, excluding `DEFAULT`.
-    pub fn sections(&self) -> impl Iterator<Item = (&'input str, Section<'_, 'input>)> {
+    #[must_use]
+    pub fn sections(
+        &self,
+    ) -> impl ExactSizeIterator<Item = (&'input str, Section<'_>)> + DoubleEndedIterator {
         self.sections
             .iter()
             .map(|(&name, properties)| (name, self.view(properties)))
     }
 
-    /// Return explicitly defined defaults in input order.
-    pub fn defaults(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.defaults
-            .iter()
-            .map(|(name, value)| (name.as_ref(), value.as_ref()))
+    /// Return the `DEFAULT` section. It is empty if the input defines no defaults.
+    pub fn defaults(&self) -> Section<'_> {
+        Section::new(&self.defaults, None, self.option_names)
     }
 
-    /// Return a section, including its inherited defaults. `DEFAULT` is always present.
+    /// Return a section, including inherited defaults. `DEFAULT` is always present.
     #[must_use]
-    pub fn section(&self, name: &str) -> Option<Section<'_, 'input>> {
-        let properties = if name == "DEFAULT" {
-            &self.defaults
+    pub fn section(&self, name: &str) -> Option<Section<'_>> {
+        if name == "DEFAULT" {
+            Some(self.defaults())
         } else {
-            self.sections.get(name)?
-        };
-        Some(self.view(properties))
+            self.sections
+                .get(name)
+                .map(|properties| self.view(properties))
+        }
     }
 
     /// Look up a value, falling back to `DEFAULT` only when the section exists.
@@ -125,12 +126,8 @@ impl<'input> Ini<'input> {
         self.section(section)?.get(name)
     }
 
-    fn view<'ini>(&'ini self, properties: &'ini Properties<'input>) -> Section<'ini, 'input> {
-        Section {
-            properties,
-            defaults: &self.defaults,
-            option_names: self.option_names,
-        }
+    fn view<'ini>(&'ini self, properties: &'ini Properties<'input>) -> Section<'ini> {
+        Section::new(properties, Some(&self.defaults), self.option_names)
     }
 
     fn start_section(
@@ -145,41 +142,5 @@ impl<'input> Ini<'input> {
             return Err(Error::new(ErrorKind::DuplicateSection, line));
         };
         Ok(entry.insert(Properties::default()))
-    }
-}
-
-/// A section with read-only access to its own and inherited options.
-#[derive(Debug, Clone, Copy)]
-pub struct Section<'ini, 'input> {
-    properties: &'ini Properties<'input>,
-    defaults: &'ini Properties<'input>,
-    option_names: OptionNames,
-}
-
-impl<'ini> Section<'ini, '_> {
-    /// Look up an option using the document's case sensitivity, including defaults.
-    ///
-    /// Lookup preserves surrounding whitespace. Case-insensitive lookups use
-    /// Python's lowercase transform, which keeps `ß` and `ss` distinct.
-    #[must_use]
-    pub fn get(self, name: &str) -> Option<&'ini str> {
-        let name = self.option_names.normalize(name);
-        self.properties
-            .get(name.as_ref())
-            .or_else(|| self.defaults.get(name.as_ref()))
-            .map(Cow::as_ref)
-    }
-
-    /// Iterate local options first, then inherited defaults not overridden locally.
-    /// Each group retains input order, matching Python's section proxy.
-    pub fn iter(self) -> impl Iterator<Item = (&'ini str, &'ini str)> {
-        let inherited = self
-            .defaults
-            .iter()
-            .filter(move |(name, _)| !self.properties.contains_key(name.as_ref()));
-        self.properties
-            .iter()
-            .chain(inherited)
-            .map(|(name, value)| (name.as_ref(), value.as_ref()))
     }
 }

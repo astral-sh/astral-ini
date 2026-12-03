@@ -65,7 +65,7 @@ fn python_conformance() {
         match (Ini::parse_with(&case.input, options), case.expected) {
             (Ok(ini), Expected::Parsed { defaults, sections }) => {
                 assert_eq!(
-                    ini.defaults().collect::<Vec<_>>(),
+                    ini.defaults().iter().collect::<Vec<_>>(),
                     pairs(&defaults),
                     "{context}: defaults"
                 );
@@ -169,7 +169,7 @@ fn lookup_uses_the_same_unicode_transform_as_parsing() {
 fn empty_document_has_only_the_default_view() {
     let ini = Ini::parse("").expect("empty input is valid");
     assert_eq!(ini.sections().count(), 0);
-    assert_eq!(ini.defaults().count(), 0);
+    assert_eq!(ini.defaults().iter().count(), 0);
     let defaults = ini.section("DEFAULT").expect("DEFAULT is always present");
     assert_eq!(defaults.iter().count(), 0);
     assert!(ini.section("default").is_none());

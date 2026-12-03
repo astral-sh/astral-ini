@@ -20,7 +20,7 @@ fuzz_target!(|data: &[u8]| {
                 found.iter().collect::<Vec<_>>(),
                 "{options:?}, section {name:?}"
             );
-            for (key, value) in section.iter() {
+            for (key, value) in section {
                 assert_eq!(
                     section.get(key),
                     Some(value),

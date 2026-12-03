@@ -20,7 +20,7 @@ pub(crate) fn all() -> impl Iterator<Item = ParseOptions> {
 pub(crate) fn snapshot(input: &str, options: ParseOptions, lookups: &[(&str, &str)]) -> Value {
     match Ini::parse_with(input, options) {
         Ok(ini) => {
-            let defaults: Vec<_> = ini.defaults().collect();
+            let defaults: Vec<_> = ini.defaults().iter().collect();
             let sections: Vec<_> = ini
                 .sections()
                 .map(|(name, section)| (name, section.iter().collect::<Vec<_>>()))

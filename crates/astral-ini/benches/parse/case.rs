@@ -102,7 +102,7 @@ impl Case {
                 ["console_scripts", "gui_scripts"]
                     .into_iter()
                     .filter_map(|name| ini.section(name))
-                    .flat_map(|section| section.iter())
+                    .flatten()
                     .map(|(key, value)| (key.to_owned(), value.to_owned()))
                     .collect(),
             ),
