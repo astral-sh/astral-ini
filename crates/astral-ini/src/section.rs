@@ -9,6 +9,7 @@ use crate::OptionNames;
 
 pub(crate) type Properties<'input> = IndexMap<Cow<'input, str>, Cow<'input, str>, FxBuildHasher>;
 type PropertyIter<'ini> = Iter<'ini, Cow<'ini, str>, Cow<'ini, str>>;
+type Property<'ini> = <PropertyIter<'ini> as Iterator>::Item;
 
 /// A read-only view of a section's local and inherited options.
 ///
@@ -59,11 +60,17 @@ impl<'ini> Section<'ini> {
 
     /// Iterate local options first, then defaults not overridden locally.
     /// Each group retains input order, matching Python's section proxy.
+    #[inline]
     pub fn iter(&self) -> SectionIter<'ini> {
+        // An empty section inherits every default without an override check.
+        let (options, defaults) = match self.defaults {
+            Some(defaults) if self.local.is_empty() => (defaults, None),
+            defaults => (self.local, defaults),
+        };
         SectionIter {
             local: self.local,
-            remaining: self.local.iter(),
-            defaults: self.defaults.map(Properties::iter).unwrap_or_default(),
+            remaining: options.iter(),
+            defaults: defaults.map(Properties::iter).unwrap_or_default(),
         }
     }
 }
@@ -72,6 +79,7 @@ impl<'ini> IntoIterator for Section<'ini> {
     type Item = (&'ini str, &'ini str);
     type IntoIter = SectionIter<'ini>;
 
+    #[inline]
     fn into_iter(self) -> Self::IntoIter {
         self.iter()
     }
@@ -81,12 +89,17 @@ impl<'ini> IntoIterator for &Section<'ini> {
     type Item = (&'ini str, &'ini str);
     type IntoIter = SectionIter<'ini>;
 
+    #[inline]
     fn into_iter(self) -> Self::IntoIter {
         self.iter()
     }
 }
 
 /// An iterator over option names and values in a [`Section`].
+///
+/// [`Iterator::count`] takes constant time if the section has no local options
+/// or no defaults to inherit. Otherwise it checks each remaining default for
+/// a local override.
 #[derive(Debug, Clone)]
 #[must_use]
 pub struct SectionIter<'ini> {
@@ -95,20 +108,49 @@ pub struct SectionIter<'ini> {
     defaults: PropertyIter<'ini>,
 }
 
+#[inline]
+fn as_strs((name, value): Property<'_>) -> (&str, &str) {
+    (name.as_ref(), value.as_ref())
+}
+
+#[inline]
+fn inherited<'ini>(
+    local: &'ini Properties<'ini>,
+    defaults: impl Iterator<Item = Property<'ini>>,
+) -> impl Iterator<Item = Property<'ini>> {
+    defaults.filter(move |(name, _)| !local.contains_key(name.as_ref()))
+}
+
 impl<'ini> Iterator for SectionIter<'ini> {
     type Item = (&'ini str, &'ini str);
 
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        let (name, value) = self.remaining.next().or_else(|| {
-            self.defaults
-                .find(|(name, _)| !self.local.contains_key(name.as_ref()))
-        })?;
-        Some((name.as_ref(), value.as_ref()))
+        self.remaining
+            .next()
+            .or_else(|| inherited(self.local, &mut self.defaults).next())
+            .map(as_strs)
     }
 
+    #[inline]
+    fn count(self) -> usize {
+        self.remaining.len() + inherited(self.local, self.defaults).count()
+    }
+
+    fn fold<B, F>(self, initial: B, f: F) -> B
+    where
+        F: FnMut(B, Self::Item) -> B,
+    {
+        self.remaining
+            .chain(inherited(self.local, self.defaults))
+            .map(as_strs)
+            .fold(initial, f)
+    }
+
+    #[inline]
     fn size_hint(&self) -> (usize, Option<usize>) {
-        let local = self.remaining.len();
-        (local, local.checked_add(self.defaults.len()))
+        let remaining = self.remaining.len();
+        (remaining, remaining.checked_add(self.defaults.len()))
     }
 }
 

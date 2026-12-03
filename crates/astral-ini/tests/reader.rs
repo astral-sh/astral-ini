@@ -93,6 +93,31 @@ fn section_iterators_outlive_the_view() -> Result<(), Error> {
 }
 
 #[test]
+fn partially_consumed_iterators_still_skip_overridden_defaults() -> Result<(), Error> {
+    let ini = Ini::parse("[s]\nShared=1\nb=2\n[DEFAULT]\nc=3\nshared=4\nd=5\n[empty]\n")?;
+    let mut items = ini.section("s").expect("the input defines s").iter();
+    let expected = [("shared", "1"), ("b", "2"), ("c", "3"), ("d", "5")];
+    for (index, pair) in expected.iter().enumerate() {
+        assert_eq!(items.clone().count(), expected.len() - index);
+        let rest = items.clone().fold(Vec::new(), |mut rest, pair| {
+            rest.push(pair);
+            rest
+        });
+        assert_eq!(rest, expected[index..]);
+        assert_eq!(items.next(), Some(*pair));
+    }
+    assert_eq!(items.count(), 0);
+
+    let empty = ini.section("empty").expect("the input defines empty");
+    let mut inherited = empty.iter();
+    assert_eq!(inherited.size_hint(), (3, Some(3)));
+    assert!(inherited.clone().eq(ini.defaults()));
+    assert_eq!(inherited.next(), Some(("c", "3")));
+    assert_eq!(inherited.count(), 2);
+    Ok(())
+}
+
+#[test]
 fn indentation_counts_unicode_characters() -> Result<(), Error> {
     let ini = Ini::parse("[s]\n\u{2003}x=1\n\t\n# comment\n\t\t2\n\ty=3\n\u{2003}z=4\n")?;
     let section = ini.section("s").expect("the input defines s");
