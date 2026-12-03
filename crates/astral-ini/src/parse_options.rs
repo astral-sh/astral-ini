@@ -20,16 +20,9 @@ pub enum OptionNames {
 
 impl OptionNames {
     pub(crate) fn normalize(self, name: &str) -> Cow<'_, str> {
-        if self == Self::Preserve
-            || (name.is_ascii() && !name.bytes().any(|b| b.is_ascii_uppercase()))
-        {
-            return Cow::Borrowed(name);
-        }
-        let lower = unicode::lowercase(name);
-        if lower == name {
-            Cow::Borrowed(name)
-        } else {
-            Cow::Owned(lower)
+        match self {
+            Self::Lowercase => unicode::lowercase(name),
+            Self::Preserve => Cow::Borrowed(name),
         }
     }
 }
