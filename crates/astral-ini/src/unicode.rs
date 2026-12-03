@@ -1,5 +1,4 @@
-#[path = "unicode_data.rs"]
-mod data;
+use crate::unicode_data::{CASE_IGNORABLE, CASED, LOWERCASE};
 
 /// Lowercase with CPython 3.12's Unicode tables, including contextual final sigma.
 pub(crate) fn lowercase(source: &str) -> String {
@@ -16,8 +15,8 @@ pub(crate) fn lowercase(source: &str) -> String {
         } else if character == '\u{3a3}' {
             let following_cased = source[index + character.len_utf8()..]
                 .chars()
-                .find(|&c| !contains(data::CASE_IGNORABLE, c))
-                .is_some_and(|c| contains(data::CASED, c));
+                .find(|&c| !contains(CASE_IGNORABLE, c))
+                .is_some_and(|c| contains(CASED, c));
             result.push(if preceding_cased && !following_cased {
                 '\u{3c2}'
             } else {
@@ -26,8 +25,8 @@ pub(crate) fn lowercase(source: &str) -> String {
         } else {
             result.push(lowercase_character(character));
         }
-        if !contains(data::CASE_IGNORABLE, character) {
-            preceding_cased = contains(data::CASED, character);
+        if !contains(CASE_IGNORABLE, character) {
+            preceding_cased = contains(CASED, character);
         }
     }
     result
@@ -36,9 +35,8 @@ pub(crate) fn lowercase(source: &str) -> String {
 /// Apply a single-character mapping; the caller handles expansion and final sigma.
 fn lowercase_character(character: char) -> char {
     let codepoint = u32::from(character);
-    let index = data::LOWERCASE.partition_point(|&(start, _, _, _)| start <= codepoint);
-    if let Some(&(start, end, step, offset)) =
-        index.checked_sub(1).and_then(|i| data::LOWERCASE.get(i))
+    let index = LOWERCASE.partition_point(|&(start, _, _, _)| start <= codepoint);
+    if let Some(&(start, end, step, offset)) = index.checked_sub(1).and_then(|i| LOWERCASE.get(i))
         && codepoint <= end
         && (codepoint - start) % step == 0
     {

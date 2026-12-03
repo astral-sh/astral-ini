@@ -9,10 +9,12 @@ import subprocess
 import tempfile
 import unicodedata
 
-MODULE = Path(__file__).resolve().parents[1] / "crates/astral-ini/src/unicode.rs"
+SRC = Path(__file__).resolve().parents[1] / "crates/astral-ini/src"
 HARNESS = r'''
-#[path = MODULE_PATH]
+#[path = UNICODE_PATH]
 mod unicode;
+#[path = DATA_PATH]
+mod unicode_data;
 
 fn main() {
     use std::io::Write;
@@ -41,7 +43,10 @@ def main():
     with tempfile.TemporaryDirectory(prefix="astral-ini-unicode-") as directory:
         source = Path(directory) / "check.rs"
         executable = Path(directory) / "check"
-        source.write_text(HARNESS.replace("MODULE_PATH", json.dumps(str(MODULE))))
+        source.write_text(
+            HARNESS.replace("UNICODE_PATH", json.dumps(str(SRC / "unicode.rs")))
+            .replace("DATA_PATH", json.dumps(str(SRC / "unicode_data.rs")))
+        )
         subprocess.run(
             [*shlex.split(arguments.rustc), "--edition=2024", "-O", str(source), "-o", str(executable)],
             check=True,
