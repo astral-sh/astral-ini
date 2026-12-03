@@ -40,6 +40,7 @@ pub(crate) fn snapshot(input: &str, options: Options, lookups: &[(&str, &str)]) 
                     ErrorKind::DuplicateSection => "DuplicateSection",
                     ErrorKind::DuplicateOption => "DuplicateOption",
                     ErrorKind::InvalidLine => "InvalidLine",
+                    kind => panic!("no Python error category for {kind:?}"),
                 },
                 "line": error.line(),
             }

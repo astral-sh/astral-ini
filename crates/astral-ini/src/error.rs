@@ -2,6 +2,7 @@ use std::fmt;
 
 /// The reason an INI document could not be parsed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ErrorKind {
     /// An option or other non-comment content occurred before any section.
     MissingSection,

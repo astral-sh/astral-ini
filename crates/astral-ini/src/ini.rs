@@ -9,6 +9,10 @@ type Properties<'a> = IndexMap<Cow<'a, str>, Cow<'a, str>, FxBuildHasher>;
 
 /// Delimiters accepted between an option name and its value.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[expect(
+    clippy::exhaustive_enums,
+    reason = "Only the colon delimiter is optional."
+)]
 pub enum Delimiters {
     /// Accept `=` only, as required by `entry_points.txt`.
     Equals,

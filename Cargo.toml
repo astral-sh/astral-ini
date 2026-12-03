@@ -26,6 +26,7 @@ missing_docs = "warn"
 
 [workspace.lints.clippy]
 dbg_macro = "warn"
+exhaustive_enums = "warn"
 
 [profile.release]
 lto = "thin"
