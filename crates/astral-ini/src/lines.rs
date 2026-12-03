@@ -18,6 +18,8 @@ impl<'input> Lines<'input> {
         }
     }
 
+    // Avoid a separate call for every skipped comment or blank line.
+    #[inline(always)]
     fn next_raw(&mut self) -> Option<&'input str> {
         if self.remaining.is_empty() {
             return None;
@@ -32,7 +34,7 @@ impl<'input> Lines<'input> {
         };
         let line = &self.remaining[..end];
         // In LF mode a preceding CR is trimmed as trailing whitespace.
-        let crlf = bytes[end] == b'\r' && bytes.get(end + 1) == Some(&b'\n');
+        let crlf = self.newlines == Newlines::Universal && bytes[end..].starts_with(b"\r\n");
         self.remaining = &self.remaining[end + 1 + usize::from(crlf)..];
         Some(line)
     }
@@ -41,6 +43,9 @@ impl<'input> Lines<'input> {
 impl<'input> Iterator for Lines<'input> {
     type Item = Line<'input>;
 
+    // Keep the line fields in the parse loop. Returning them through the stack
+    // slows down short options in builds without link-time optimization.
+    #[inline(always)]
     fn next(&mut self) -> Option<Self::Item> {
         let mut blanks = 0;
         while let Some(raw) = self.next_raw() {
@@ -57,7 +62,7 @@ impl<'input> Iterator for Lines<'input> {
             }
             return Some(Line {
                 number: self.number,
-                text: raw[start..].trim_end_matches(is_whitespace),
+                text: &raw[start..],
                 indent,
                 blanks,
             });
@@ -74,11 +79,13 @@ pub(crate) struct Line<'input> {
 }
 
 impl<'input> Line<'input> {
+    #[inline]
     pub(crate) fn section_name(&self) -> Option<&'input str> {
         let (name, _) = self.text.strip_prefix('[')?.rsplit_once(']')?;
         (!name.is_empty()).then_some(name)
     }
 
+    #[inline]
     pub(crate) fn split_option(
         &self,
         delimiters: Delimiters,
@@ -89,15 +96,16 @@ impl<'input> Line<'input> {
             Delimiters::EqualsAndColon => memchr::memchr2(b'=', b':', bytes),
         }?;
         let name = self.text[..delimiter].trim_end_matches(is_whitespace);
-        let value = self.text[delimiter + 1..].trim_start_matches(is_whitespace);
+        let value = self.text[delimiter + 1..].trim_matches(is_whitespace);
         Some((name, value))
     }
 
     /// Blank lines are significant only when followed by a continuation.
     pub(crate) fn append_to(&self, value: &mut String) {
-        value.reserve(self.blanks + 1 + self.text.len());
+        let text = self.text.trim_end_matches(is_whitespace);
+        value.reserve(self.blanks + 1 + text.len());
         value.extend(iter::repeat_n('\n', self.blanks + 1));
-        value.push_str(self.text);
+        value.push_str(text);
     }
 }
 

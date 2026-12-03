@@ -129,6 +129,21 @@ fn indentation_counts_unicode_characters() -> Result<(), Error> {
 }
 
 #[test]
+fn trailing_whitespace_is_trimmed_from_values_and_continuations() -> Result<(), Error> {
+    let input = "[ s ] ignored \r\nkey : \tfirst\u{1c}\r\n  second\u{2003}\r\nempty = \t\r\n";
+    for newlines in [Newlines::LfOrCrLf, Newlines::Universal] {
+        let options = ParseOptions {
+            newlines,
+            ..ParseOptions::default()
+        };
+        let ini = Ini::parse_with(input, options)?;
+        assert_eq!(ini.get(" s ", "key"), Some("first\nsecond"));
+        assert_eq!(ini.get(" s ", "empty"), Some(""));
+    }
+    Ok(())
+}
+
+#[test]
 fn errors_preserve_python_precedence() {
     for (input, kind, line) in [
         ("name=example\n", ErrorKind::MissingSection, 1),
