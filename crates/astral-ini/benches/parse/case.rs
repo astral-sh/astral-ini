@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::hint;
 
-use astral_ini::{Delimiters, Ini, Options};
+use astral_ini::{Ini, OptionNames, ParseOptions};
 use configparser::ini::{Ini as BaselineIni, IniDefault};
 
 type Map = HashMap<String, HashMap<String, Option<String>>>;
@@ -22,14 +22,14 @@ pub(crate) struct Case {
 }
 
 impl Case {
-    fn options(&self) -> Options {
-        Options::default().case_sensitive(true).delimiters(
-            if matches!(self.workload, Workload::EntryPoints) {
-                Delimiters::Equals
-            } else {
-                Delimiters::EqualsAndColon
+    fn options(&self) -> ParseOptions {
+        match self.workload {
+            Workload::EntryPoints => ParseOptions::ENTRY_POINTS,
+            Workload::SetupCfg | Workload::ExternallyManaged => ParseOptions {
+                option_names: OptionNames::Preserve,
+                ..ParseOptions::default()
             },
-        )
+        }
     }
 
     fn baseline(&self) -> BaselineIni {
@@ -44,7 +44,7 @@ impl Case {
 
     /// Verify full documents and selected owned outputs before timing either parser.
     pub(crate) fn validate(&self) {
-        let astral = self.options().parse(&self.input).expect(self.name);
+        let astral = Ini::parse_with(&self.input, self.options()).expect(self.name);
         let expected: Snapshot<'_> = astral
             .sections()
             .map(|(name, section)| (name, section.iter().collect()))
@@ -76,9 +76,7 @@ impl Case {
     pub(crate) fn run(&self, parser: Parser, mode: Mode) {
         match parser {
             Parser::Astral => {
-                let ini = self
-                    .options()
-                    .parse(hint::black_box(&self.input))
+                let ini = Ini::parse_with(hint::black_box(&self.input), self.options())
                     .expect("valid fixture");
                 match mode {
                     Mode::Parse => drop(hint::black_box(ini)),

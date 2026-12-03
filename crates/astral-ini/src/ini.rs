@@ -4,82 +4,56 @@ use std::{iter, mem};
 use indexmap::IndexMap;
 use rustc_hash::FxBuildHasher;
 
-use crate::{Error, ErrorKind, unicode};
+use crate::{Delimiters, Error, ErrorKind, Newlines, OptionNames, ParseOptions};
 
 type Properties<'input> = IndexMap<Cow<'input, str>, Cow<'input, str>, FxBuildHasher>;
 
-/// Delimiters accepted between an option name and its value.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[expect(
-    clippy::exhaustive_enums,
-    reason = "Only the colon delimiter is optional."
-)]
-pub enum Delimiters {
-    /// Accept `=` only, as required by `entry_points.txt`.
-    Equals,
-    /// Split at the first `=` or `:`.
-    #[default]
-    EqualsAndColon,
+/// An immutable INI document whose strings borrow the input where possible.
+#[derive(Debug, Clone)]
+pub struct Ini<'input> {
+    sections: IndexMap<&'input str, Properties<'input>, FxBuildHasher>,
+    defaults: Properties<'input>,
+    option_names: OptionNames,
 }
 
-/// Parsing options for the supported Python INI dialects.
-///
-/// Section names are always case-sensitive. Only full-line `#` and `;` comments
-/// are removed. Inline comment markers and interpolation syntax remain literal.
-/// Valueless options and unnamed sections are rejected.
-#[derive(Debug, Clone, Copy, Default)]
-#[must_use]
-pub struct Options {
-    case_sensitive: bool,
-    delimiters: Delimiters,
-    universal_newlines: bool,
-}
-
-impl Options {
-    /// Preserve option names instead of applying Python's Unicode lowercase transform.
-    pub const fn case_sensitive(mut self, enabled: bool) -> Self {
-        self.case_sensitive = enabled;
-        self
-    }
-
-    /// Select the separators accepted between option names and values.
-    pub const fn delimiters(mut self, delimiters: Delimiters) -> Self {
-        self.delimiters = delimiters;
-        self
-    }
-
-    /// Treat bare CR as a line ending in addition to LF and CRLF.
-    pub const fn universal_newlines(mut self, enabled: bool) -> Self {
-        self.universal_newlines = enabled;
-        self
-    }
-
-    /// Parse UTF-8 text, splitting on LF and CRLF by default.
+impl<'input> Ini<'input> {
+    /// Parse with Python's default delimiters, case-insensitive option names, and
+    /// LF or CRLF line endings.
     ///
-    /// Names and single-line values borrow the input when normalization is not
-    /// required. Continuations are joined with `\n`.
+    /// # Errors
+    ///
+    /// See [`Self::parse_with`] for error conditions and precedence.
+    pub fn parse(input: &'input str) -> Result<Self, Error> {
+        Self::parse_with(input, ParseOptions::default())
+    }
+
+    /// Parse UTF-8 text with the given settings.
+    ///
+    /// Single-line values and names that require no normalization borrow the
+    /// input. Continuations are joined with `\n`. Only full-line `#` and `;`
+    /// comments are removed. Inline comment markers and interpolation syntax
+    /// remain literal. Valueless options and unnamed sections are rejected.
     ///
     /// # Errors
     ///
     /// Returns an [`Error`] with a one-based line number for the conditions
     /// listed in [`ErrorKind`]. As in Python, a duplicate section or option
     /// takes precedence over an earlier [`ErrorKind::InvalidLine`].
-    pub fn parse(self, input: &str) -> Result<Ini<'_>, Error> {
-        if self.universal_newlines {
-            self.parse_lines(UniversalLines { remaining: input })
-        } else {
-            self.parse_lines(input.lines())
+    pub fn parse_with(input: &'input str, options: ParseOptions) -> Result<Self, Error> {
+        match options.newlines {
+            Newlines::LfOrCrLf => Self::parse_lines(input.lines(), options),
+            Newlines::Universal => Self::parse_lines(UniversalLines { remaining: input }, options),
         }
     }
 
-    fn parse_lines<'input>(
-        self,
+    fn parse_lines(
         lines: impl Iterator<Item = &'input str>,
-    ) -> Result<Ini<'input>, Error> {
+        options: ParseOptions,
+    ) -> Result<Self, Error> {
         let mut ini = Ini {
             sections: IndexMap::default(),
             defaults: IndexMap::default(),
-            case_sensitive: self.case_sensitive,
+            option_names: options.option_names,
         };
         let mut section = None;
         let mut option = None;
@@ -135,7 +109,7 @@ impl Options {
             let Some(section) = section else {
                 return Err(Error::new(ErrorKind::MissingSection, line_number));
             };
-            let delimiter = match self.delimiters {
+            let delimiter = match options.delimiters {
                 Delimiters::Equals => memchr::memchr(b'=', value.as_bytes()),
                 Delimiters::EqualsAndColon => memchr::memchr2(b'=', b':', value.as_bytes()),
             };
@@ -149,7 +123,7 @@ impl Options {
                 // Python still records the empty name for duplicate detection.
                 invalid.get_or_insert(Error::new(ErrorKind::InvalidLine, line_number));
             }
-            let name = normalize(name, self.case_sensitive);
+            let name = options.option_names.normalize(name);
             let value = value[delimiter + 1..].trim_start_matches(whitespace);
             let properties = ini.properties_mut(section);
             let (index, replaced) = properties.insert_full(name, Cow::Borrowed(value));
@@ -162,27 +136,6 @@ impl Options {
             return Err(error);
         }
         Ok(ini)
-    }
-}
-
-/// An immutable INI document whose strings borrow the input where possible.
-#[derive(Debug, Clone)]
-pub struct Ini<'input> {
-    sections: IndexMap<&'input str, Properties<'input>, FxBuildHasher>,
-    defaults: Properties<'input>,
-    case_sensitive: bool,
-}
-
-impl<'input> Ini<'input> {
-    /// Parse with Python's default delimiters and case-insensitive option names.
-    /// Lines end at LF or CRLF. See [`Options::parse`] for borrowing and
-    /// [`Options::universal_newlines`] to also split at bare CR.
-    ///
-    /// # Errors
-    ///
-    /// See [`Options::parse`] for error conditions and precedence.
-    pub fn parse(input: &'input str) -> Result<Self, Error> {
-        Options::default().parse(input)
     }
 
     /// Return sections in input order, excluding `DEFAULT`.
@@ -220,7 +173,7 @@ impl<'input> Ini<'input> {
         Section {
             properties,
             defaults: &self.defaults,
-            case_sensitive: self.case_sensitive,
+            option_names: self.option_names,
         }
     }
 
@@ -243,7 +196,7 @@ impl<'input> Ini<'input> {
 pub struct Section<'ini, 'input> {
     properties: &'ini Properties<'input>,
     defaults: &'ini Properties<'input>,
-    case_sensitive: bool,
+    option_names: OptionNames,
 }
 
 impl<'ini> Section<'ini, '_> {
@@ -253,7 +206,7 @@ impl<'ini> Section<'ini, '_> {
     /// Python's lowercase transform, which keeps `ß` and `ss` distinct.
     #[must_use]
     pub fn get(self, name: &str) -> Option<&'ini str> {
-        let name = normalize(name, self.case_sensitive);
+        let name = self.option_names.normalize(name);
         self.properties
             .get(name.as_ref())
             .or_else(|| self.defaults.get(name.as_ref()))
@@ -283,19 +236,6 @@ enum SectionIndex {
 /// Python's `str.isspace()` also includes the ASCII information separators.
 fn whitespace(c: char) -> bool {
     c.is_whitespace() || matches!(c, '\u{1c}'..='\u{1f}')
-}
-
-/// Apply Python's option-name transform, borrowing names that remain unchanged.
-fn normalize(name: &str, case_sensitive: bool) -> Cow<'_, str> {
-    if case_sensitive || (name.is_ascii() && !name.bytes().any(|b| b.is_ascii_uppercase())) {
-        return Cow::Borrowed(name);
-    }
-    let lower = unicode::lowercase(name);
-    if lower == name {
-        Cow::Borrowed(name)
-    } else {
-        Cow::Owned(lower)
-    }
 }
 
 /// File-style universal newlines without treating other Unicode whitespace as a line break.

@@ -4,12 +4,13 @@
 #[expect(dead_code, reason = "Lookup checks do not use JSON snapshots.")]
 mod profile;
 
+use astral_ini::{Ini, OptionNames};
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
     let input = String::from_utf8_lossy(data);
-    for profile in profile::all() {
-        let Ok(ini) = profile.options().parse(&input) else {
+    for options in profile::all() {
+        let Ok(ini) = Ini::parse_with(&input, options) else {
             continue;
         };
         for (name, section) in ini.sections() {
@@ -17,31 +18,31 @@ fuzz_target!(|data: &[u8]| {
             assert_eq!(
                 section.iter().collect::<Vec<_>>(),
                 found.iter().collect::<Vec<_>>(),
-                "{profile:?}, section {name:?}"
+                "{options:?}, section {name:?}"
             );
             for (key, value) in section.iter() {
                 assert_eq!(
                     section.get(key),
                     Some(value),
-                    "{profile:?}, {name:?}/{key:?}"
+                    "{options:?}, {name:?}/{key:?}"
                 );
                 assert_eq!(
                     ini.get(name, key),
                     Some(value),
-                    "{profile:?}, {name:?}/{key:?}"
+                    "{options:?}, {name:?}/{key:?}"
                 );
-                if !profile.case_sensitive {
+                if options.option_names == OptionNames::Lowercase {
                     let alternate = key.to_ascii_uppercase();
                     assert_eq!(
                         section.get(&alternate),
                         Some(value),
-                        "{profile:?}, {name:?}/{alternate:?}"
+                        "{options:?}, {name:?}/{alternate:?}"
                     );
                 }
             }
         }
         for (key, value) in ini.defaults() {
-            assert_eq!(ini.get("DEFAULT", key), Some(value), "{profile:?}, {key:?}");
+            assert_eq!(ini.get("DEFAULT", key), Some(value), "{options:?}, {key:?}");
         }
     }
 });

@@ -4,7 +4,7 @@ use std::io::BufReader;
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
-use astral_ini::Delimiters;
+use astral_ini::{Delimiters, Newlines, OptionNames};
 use serde_json::{Value, json};
 
 use crate::profile;
@@ -68,20 +68,20 @@ pub(crate) fn compare(input: &str, lookups: &[(&str, &str)]) {
 
     ORACLE.with(|oracle| {
         let mut oracle = oracle.borrow_mut();
-        for profile in profile::all() {
-            let delimiters = match profile.delimiters {
+        for options in profile::all() {
+            let delimiters = match options.delimiters {
                 Delimiters::Equals => "=",
                 Delimiters::EqualsAndColon => "=:",
             };
             let request = json!({
                 "input": input,
-                "case_sensitive": profile.case_sensitive,
+                "case_sensitive": options.option_names == OptionNames::Preserve,
                 "delimiters": delimiters,
-                "universal_newlines": profile.universal_newlines,
+                "universal_newlines": options.newlines == Newlines::Universal,
                 "lookups": lookups,
             });
             assert_eq!(
-                profile.snapshot(input, lookups),
+                profile::snapshot(input, options, lookups),
                 oracle.inspect(&request),
                 "{request}"
             );

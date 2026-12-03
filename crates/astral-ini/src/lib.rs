@@ -2,24 +2,24 @@
 //!
 //! Parsing follows CPython 3.12's `ConfigParser(interpolation=None).read_string`.
 //! Duplicate sections and options are errors, option names are lowercased using
-//! Unicode 15, and `DEFAULT` options are inherited. Use [`Options`] for
+//! Unicode 15, and `DEFAULT` options are inherited. Use [`ParseOptions`] for
 //! case-sensitive names, `=`-only delimiters, and universal newlines.
 //!
 //! ```
-//! use astral_ini::{Delimiters, Options};
+//! use astral_ini::{Ini, ParseOptions};
 //!
-//! let ini = Options::default()
-//!     .case_sensitive(true)
-//!     .delimiters(Delimiters::Equals)
-//!     .parse("[console_scripts]\nhello = example:main\n")?;
-//! assert_eq!(ini.get("console_scripts", "hello"), Some("example:main"));
+//! let input = "[console_scripts]\nHello = example:main\n";
+//! let ini = Ini::parse_with(input, ParseOptions::ENTRY_POINTS)?;
+//! assert_eq!(ini.get("console_scripts", "Hello"), Some("example:main"));
 //! # Ok::<(), astral_ini::Error>(())
 //! ```
 
 mod error;
 mod ini;
+mod parse_options;
 mod unicode;
 mod unicode_data;
 
 pub use error::{Error, ErrorKind};
-pub use ini::{Delimiters, Ini, Options, Section};
+pub use ini::{Ini, Section};
+pub use parse_options::{Delimiters, Newlines, OptionNames, ParseOptions};
