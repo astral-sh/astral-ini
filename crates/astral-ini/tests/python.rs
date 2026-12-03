@@ -38,7 +38,8 @@ struct ExpectedError {
 
 #[test]
 fn python_conformance() {
-    let fixtures: Fixtures = serde_json::from_str(include_str!("fixtures/python.json")).unwrap();
+    let fixtures: Fixtures = serde_json::from_str(include_str!("fixtures/python.json"))
+        .expect("the generated Python corpus should match the fixture schema");
     for case in fixtures.cases {
         let context = format!(
             "{} (case_sensitive={}, delimiters={}, universal_newlines={})",
@@ -126,7 +127,9 @@ fn pairs(values: &[(String, String)]) -> Vec<(&str, &str)> {
 #[test]
 fn lookup_uses_the_same_unicode_transform_as_parsing() {
     let source = "[DEFAULT]\nİ=default\n[Mixed]\nΟΣ=final\nΟσ=non-final\n[empty]\n";
-    let ini = Options::default().parse(source).unwrap();
+    let ini = Options::default()
+        .parse(source)
+        .expect("final and non-final sigma should remain distinct after lowercasing");
     for (section, key, expected) in [
         ("Mixed", "İ", Some("default")),
         ("Mixed", "i\u{307}", Some("default")),
@@ -146,7 +149,7 @@ fn lookup_uses_the_same_unicode_transform_as_parsing() {
     let sensitive = Options::default()
         .case_sensitive(true)
         .parse(source)
-        .unwrap();
+        .expect("the original option names are distinct");
     assert_eq!(sensitive.get("Mixed", "ΟΣ"), Some("final"));
     assert_eq!(sensitive.get("Mixed", "ος"), None);
     assert_eq!(sensitive.get("Mixed", "i\u{307}"), None);
@@ -154,10 +157,11 @@ fn lookup_uses_the_same_unicode_transform_as_parsing() {
 
 #[test]
 fn empty_document_has_only_the_default_view() {
-    let ini = Options::default().parse("").unwrap();
+    let ini = Options::default().parse("").expect("empty input is valid");
     assert_eq!(ini.sections().count(), 0);
     assert_eq!(ini.defaults().count(), 0);
-    assert_eq!(ini.section("DEFAULT").unwrap().iter().count(), 0);
+    let defaults = ini.section("DEFAULT").expect("DEFAULT is always present");
+    assert_eq!(defaults.iter().count(), 0);
     assert!(ini.section("default").is_none());
     assert_eq!(ini.get("DEFAULT", "missing"), None);
 }

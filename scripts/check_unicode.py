@@ -16,20 +16,32 @@ mod unicode;
 #[path = DATA_PATH]
 mod unicode_data;
 
-fn main() {
+use std::io::{self, BufWriter};
+
+fn main() -> io::Result<()> {
     use std::io::Write;
-    let mut output = std::io::BufWriter::new(std::io::stdout().lock());
+
+    let mut output = BufWriter::new(io::stdout().lock());
     for codepoint in 0..=0x10ffff {
-        let Some(character) = char::from_u32(codepoint) else { continue };
+        let Some(character) = char::from_u32(codepoint) else {
+            continue;
+        };
         let source = character.to_string();
         let lower = unicode::lowercase(&source);
         let left = unicode::lowercase(&format!(" {character}Σ")).ends_with('ς');
         let right = unicode::lowercase(&format!("AΣ{character}A")).chars().nth(1) == Some('ς');
         if lower != source || left || !right {
-            let mapping = lower.chars().map(|c| format!("{:x}", u32::from(c))).collect::<Vec<_>>().join(",");
-            writeln!(output, "{codepoint:x} {mapping} {} {}", u8::from(left), u8::from(right)).unwrap();
+            let mapping: Vec<_> = lower.chars().map(|c| format!("{:x}", u32::from(c))).collect();
+            writeln!(
+                output,
+                "{codepoint:x} {} {} {}",
+                mapping.join(","),
+                u8::from(left),
+                u8::from(right)
+            )?;
         }
     }
+    output.flush()
 }
 '''
 

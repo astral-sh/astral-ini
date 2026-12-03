@@ -32,15 +32,18 @@ pub(crate) fn lowercase(source: &str) -> String {
     result
 }
 
-/// Apply a single-character mapping; the caller handles expansion and final sigma.
+/// Apply a single-character mapping. The caller handles expansion and final sigma.
 fn lowercase_character(character: char) -> char {
     let codepoint = u32::from(character);
     let index = LOWERCASE.partition_point(|&(start, _, _, _)| start <= codepoint);
-    if let Some(&(start, end, step, offset)) = index.checked_sub(1).and_then(|i| LOWERCASE.get(i))
+    if let Some(&(start, end, step, offset)) = LOWERCASE[..index].last()
         && codepoint <= end
         && (codepoint - start) % step == 0
     {
-        return char::from_u32(codepoint.checked_add_signed(offset).unwrap()).unwrap();
+        return codepoint
+            .checked_add_signed(offset)
+            .and_then(char::from_u32)
+            .expect("generated lowercase mappings produce valid Unicode scalars");
     }
     character
 }
@@ -56,24 +59,24 @@ fn contains(ranges: &[(u32, u32)], character: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::lowercase;
+    use crate::unicode;
 
     #[test]
     fn contextual_sigma() {
-        assert_eq!(lowercase("ΟΣ"), "ος");
-        assert_eq!(lowercase("ΟΣΑ"), "οσα");
-        assert_eq!(lowercase("ΟΣ'"), "ος'");
-        assert_eq!(lowercase("ΟΣ'Α"), "οσ'α");
-        assert_eq!(lowercase("Ο\u{301}Σ\u{301}"), "ο\u{301}ς\u{301}");
-        assert_eq!(lowercase("\u{345}Σ"), "\u{345}σ");
+        assert_eq!(unicode::lowercase("ΟΣ"), "ος");
+        assert_eq!(unicode::lowercase("ΟΣΑ"), "οσα");
+        assert_eq!(unicode::lowercase("ΟΣ'"), "ος'");
+        assert_eq!(unicode::lowercase("ΟΣ'Α"), "οσ'α");
+        assert_eq!(unicode::lowercase("Ο\u{301}Σ\u{301}"), "ο\u{301}ς\u{301}");
+        assert_eq!(unicode::lowercase("\u{345}Σ"), "\u{345}σ");
     }
 
     #[test]
     fn pinned_unicode_version() {
-        assert_eq!(lowercase("İKẞ"), "i\u{307}kß");
+        assert_eq!(unicode::lowercase("İKẞ"), "i\u{307}kß");
         // These uppercase mappings were introduced after Unicode 15.
         assert_eq!(
-            lowercase("\u{1c89}\u{a7cb}\u{10d50}"),
+            unicode::lowercase("\u{1c89}\u{a7cb}\u{10d50}"),
             "\u{1c89}\u{a7cb}\u{10d50}"
         );
     }

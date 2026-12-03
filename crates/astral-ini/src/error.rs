@@ -1,4 +1,5 @@
-use std::fmt;
+use std::error;
+use std::fmt::{self, Display, Formatter};
 
 /// The reason an INI document could not be parsed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +17,7 @@ pub enum ErrorKind {
 
 /// A parsing failure and its one-based input line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
 pub struct Error {
     kind: ErrorKind,
     line: usize,
@@ -27,18 +29,20 @@ impl Error {
     }
 
     /// Return the reason parsing failed.
+    #[must_use]
     pub const fn kind(self) -> ErrorKind {
         self.kind
     }
 
     /// Return the one-based line where the error was detected.
+    #[must_use]
     pub const fn line(self) -> usize {
         self.line
     }
 }
 
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl Display for Error {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let reason = match self.kind {
             ErrorKind::MissingSection => "expected a section header",
             ErrorKind::DuplicateSection => "duplicate section",
@@ -49,4 +53,4 @@ impl fmt::Display for Error {
     }
 }
 
-impl std::error::Error for Error {}
+impl error::Error for Error {}
