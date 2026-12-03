@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.0.2
+
+Released on 2026-12-03.
+
+### Breaking changes
+
+- Bare CR characters no longer terminate lines by default; enable
+  `Options::universal_newlines(true)` for files that use bare CR line endings.
+  (astral-sh/astral-ini#33, https://github.com/astral-sh/astral-ini/pull/33)
+
 ## 0.0.1
 
 Released on 2026-10-08.
