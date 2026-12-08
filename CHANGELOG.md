@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.0.3
+
+Released on 2026-12-08.
+
+### Breaking changes
+
+- Configure parsing with `ParseOptions` and `Ini::parse_with`; the `Options`
+  builder has been removed. (astral-sh/astral-ini#35,
+  https://github.com/astral-sh/astral-ini/pull/35)
+- Reject `[DEFAULT]` headers with `ParseOptions::ENTRY_POINTS` so defaults
+  cannot leak into every entry-point group; set `default_section` to
+  `DefaultSection::Inherit` to restore the previous behavior.
+  (astral-sh/astral-ini#36, https://github.com/astral-sh/astral-ini/pull/36)
+- Iterate explicit defaults with `ini.defaults().iter()`; `Ini::defaults()` now
+  returns a `Section`, and `Section` takes one lifetime.
+  (astral-sh/astral-ini#35, https://github.com/astral-sh/astral-ini/pull/35)
+- Add a fallback arm when matching `ErrorKind`, which is now non-exhaustive.
+  (astral-sh/astral-ini#35, https://github.com/astral-sh/astral-ini/pull/35)
+
 ## 0.0.2
 
 Released on 2026-12-03.
