@@ -52,6 +52,20 @@ pub enum Newlines {
     Universal,
 }
 
+/// How to handle an explicit `[DEFAULT]` section.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[expect(
+    clippy::exhaustive_enums,
+    reason = "The parser either inherits defaults or rejects the header."
+)]
+pub enum DefaultSection {
+    /// Inherit options from `[DEFAULT]` in every named section.
+    #[default]
+    Inherit,
+    /// Reject the `[DEFAULT]` header, even if the section is empty.
+    Reject,
+}
+
 /// Settings for [`Ini::parse_with`](crate::Ini::parse_with).
 ///
 /// The defaults match [`Ini::parse`](crate::Ini::parse). All combinations are valid.
@@ -80,13 +94,17 @@ pub struct ParseOptions {
     pub delimiters: Delimiters,
     /// Which characters end a line.
     pub newlines: Newlines,
+    /// Whether to inherit options from `[DEFAULT]` or reject the header.
+    pub default_section: DefaultSection,
 }
 
 impl ParseOptions {
-    /// Preserve entry point names and split options only at `=` in `entry_points.txt`.
+    /// Preserve entry point names, split options only at `=`, and reject
+    /// `[DEFAULT]` in `entry_points.txt`.
     pub const ENTRY_POINTS: Self = Self {
         option_names: OptionNames::Preserve,
         delimiters: Delimiters::Equals,
         newlines: Newlines::LfOrCrLf,
+        default_section: DefaultSection::Reject,
     };
 }

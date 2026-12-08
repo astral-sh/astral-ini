@@ -1,6 +1,6 @@
 //! Public reader contracts for Python packaging inputs.
 
-use astral_ini::{Error, ErrorKind, Ini, Newlines, ParseOptions, Section};
+use astral_ini::{DefaultSection, Error, ErrorKind, Ini, Newlines, ParseOptions, Section};
 
 #[test]
 fn universal_newlines_are_opt_in() -> Result<(), Error> {
@@ -33,6 +33,46 @@ fn entry_points() {
         [("Tool", "example:main"), ("tool", "example:other")]
     );
     assert_eq!(scripts.get("TOOL"), None);
+}
+
+#[test]
+fn entry_point_inheritance_is_opt_in() -> Result<(), Error> {
+    let input = "[DEFAULT]\nTool=example:main\n[console_scripts]\n";
+    let error = Ini::parse_with(input, ParseOptions::ENTRY_POINTS)
+        .expect_err("entry points reject [DEFAULT] headers");
+    assert_eq!(error.kind(), ErrorKind::ForbiddenDefaultSection);
+    assert_eq!(error.line(), 1);
+
+    let options = ParseOptions {
+        default_section: DefaultSection::Inherit,
+        ..ParseOptions::ENTRY_POINTS
+    };
+    let ini = Ini::parse_with(input, options)?;
+    assert_eq!(ini.get("console_scripts", "Tool"), Some("example:main"));
+    Ok(())
+}
+
+#[test]
+fn forbidden_default_header_takes_precedence_over_invalid_line() {
+    let options = ParseOptions {
+        default_section: DefaultSection::Reject,
+        ..ParseOptions::default()
+    };
+    let error = Ini::parse_with("[s]\ninvalid\n[DEFAULT] trailing text\n", options)
+        .expect_err("even an empty [DEFAULT] section is forbidden");
+    assert_eq!(error.kind(), ErrorKind::ForbiddenDefaultSection);
+    assert_eq!(error.line(), 3);
+}
+
+#[test]
+fn entry_points_reject_only_exact_default_headers() -> Result<(), Error> {
+    let input = "[default]\nx=first\n  [DEFAULT]\n[ DEFAULT ]\ny=second\n";
+    let ini = Ini::parse_with(input, ParseOptions::ENTRY_POINTS)?;
+    assert_eq!(ini.get("default", "x"), Some("first\n[DEFAULT]"));
+    assert_eq!(ini.get(" DEFAULT ", "y"), Some("second"));
+    let defaults = ini.section("DEFAULT").expect("DEFAULT is always present");
+    assert_eq!(defaults.iter().next(), None);
+    Ok(())
 }
 
 #[test]

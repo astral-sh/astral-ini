@@ -35,8 +35,9 @@ assert_eq!(ini.get("metadata", "name"), Some("example"));
 `Ini::parse` splits on LF and CRLF. To recognize bare CR as well, set
 `newlines` to `Newlines::Universal` in `ParseOptions` and use `Ini::parse_with`.
 
-`ParseOptions::ENTRY_POINTS` preserves option names and accepts only `=`
-separators in `entry_points.txt`.
+`ParseOptions::ENTRY_POINTS` preserves option names, accepts only `=`
+separators, and rejects `[DEFAULT]` headers in `entry_points.txt`, even when
+the section is empty.
 
 ```rust
 use astral_ini::{Ini, ParseOptions};
@@ -49,7 +50,10 @@ assert_eq!(ini.get("console_scripts", "Hello"), Some("example:main"));
 
 `Ini::parse` follows Python's `ConfigParser(interpolation=None)`, with
 case-insensitive option names, strict duplicate detection, multiline values, and
-`DEFAULT` inheritance. Interpolation, writing, mutation, and merging multiple
+`DEFAULT` inheritance. To reject `[DEFAULT]` headers, set `default_section`
+to `DefaultSection::Reject` in `ParseOptions`.
+
+Interpolation, writing, mutation, and merging multiple
 files are outside its scope. See [conformance](docs/conformance.md) for the
 supported Python behavior.
 

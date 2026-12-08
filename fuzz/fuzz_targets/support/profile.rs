@@ -1,4 +1,4 @@
-use astral_ini::{Delimiters, ErrorKind, Ini, Newlines, OptionNames, ParseOptions};
+use astral_ini::{DefaultSection, Delimiters, ErrorKind, Ini, Newlines, OptionNames, ParseOptions};
 use serde_json::{Value, json};
 
 pub(crate) fn all() -> impl Iterator<Item = ParseOptions> {
@@ -8,11 +8,18 @@ pub(crate) fn all() -> impl Iterator<Item = ParseOptions> {
             [Delimiters::Equals, Delimiters::EqualsAndColon]
                 .into_iter()
                 .flat_map(move |delimiters| {
-                    [Newlines::LfOrCrLf, Newlines::Universal].map(|newlines| ParseOptions {
-                        option_names,
-                        delimiters,
-                        newlines,
-                    })
+                    [Newlines::LfOrCrLf, Newlines::Universal]
+                        .into_iter()
+                        .flat_map(move |newlines| {
+                            [DefaultSection::Inherit, DefaultSection::Reject].map(
+                                |default_section| ParseOptions {
+                                    option_names,
+                                    delimiters,
+                                    newlines,
+                                    default_section,
+                                },
+                            )
+                        })
                 })
         })
 }
@@ -36,8 +43,9 @@ pub(crate) fn snapshot(input: &str, options: ParseOptions, lookups: &[(&str, &st
                 ErrorKind::MissingSection => "MissingSection",
                 ErrorKind::DuplicateSection => "DuplicateSection",
                 ErrorKind::DuplicateOption => "DuplicateOption",
+                ErrorKind::ForbiddenDefaultSection => "ForbiddenDefaultSection",
                 ErrorKind::InvalidLine => "InvalidLine",
-                kind => panic!("no Python error category for {kind:?}"),
+                kind => panic!("unknown error category {kind:?}"),
             };
             json!({"error": {"kind": kind, "line": error.line()}})
         }

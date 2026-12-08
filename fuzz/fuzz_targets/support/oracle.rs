@@ -4,7 +4,7 @@ use std::io::BufReader;
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
-use astral_ini::{Delimiters, Newlines, OptionNames};
+use astral_ini::{DefaultSection, Delimiters, Newlines, OptionNames};
 use serde_json::{Value, json};
 
 use crate::profile;
@@ -60,7 +60,7 @@ impl Drop for Oracle {
     }
 }
 
-/// Compare all dialects through one persistent Python process per fuzz worker.
+/// Compare Python-compatible profiles through one persistent Python process per fuzz worker.
 pub(crate) fn compare(input: &str, lookups: &[(&str, &str)]) {
     thread_local! {
         static ORACLE: RefCell<Oracle> = RefCell::new(Oracle::start());
@@ -68,7 +68,9 @@ pub(crate) fn compare(input: &str, lookups: &[(&str, &str)]) {
 
     ORACLE.with(|oracle| {
         let mut oracle = oracle.borrow_mut();
-        for options in profile::all() {
+        let profiles =
+            profile::all().filter(|opts| opts.default_section == DefaultSection::Inherit);
+        for options in profiles {
             let delimiters = match options.delimiters {
                 Delimiters::Equals => "=",
                 Delimiters::EqualsAndColon => "=:",

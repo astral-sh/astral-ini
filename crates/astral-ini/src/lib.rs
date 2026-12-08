@@ -2,8 +2,9 @@
 //!
 //! Parsing follows CPython 3.12's `ConfigParser(interpolation=None).read_string`.
 //! Duplicate sections and options are errors, option names are lowercased using
-//! Unicode 15, and `DEFAULT` options are inherited. Use [`ParseOptions`] for
-//! case-sensitive names, `=`-only delimiters, and universal newlines.
+//! Unicode 15, and `DEFAULT` options are inherited. Use [`ParseOptions`] to
+//! preserve option names, accept only `=` delimiters, enable universal
+//! newlines, or reject `[DEFAULT]` headers.
 //!
 //! ```
 //! use astral_ini::{Ini, ParseOptions};
@@ -24,5 +25,5 @@ mod unicode_data;
 
 pub use error::{Error, ErrorKind};
 pub use ini::Ini;
-pub use parse_options::{Delimiters, Newlines, OptionNames, ParseOptions};
+pub use parse_options::{DefaultSection, Delimiters, Newlines, OptionNames, ParseOptions};
 pub use section::{Section, SectionIter};

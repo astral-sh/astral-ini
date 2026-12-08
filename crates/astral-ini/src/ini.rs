@@ -6,7 +6,7 @@ use rustc_hash::FxBuildHasher;
 
 use crate::lines::Lines;
 use crate::section::Properties;
-use crate::{Error, ErrorKind, OptionNames, ParseOptions, Section};
+use crate::{DefaultSection, Error, ErrorKind, OptionNames, ParseOptions, Section};
 
 /// An immutable INI document whose strings borrow the input where possible.
 #[derive(Debug, Clone)]
@@ -37,8 +37,9 @@ impl<'input> Ini<'input> {
     /// # Errors
     ///
     /// Returns an [`Error`] with a one-based line number for the conditions
-    /// listed in [`ErrorKind`]. As in Python, a duplicate section or option
-    /// takes precedence over an earlier [`ErrorKind::InvalidLine`].
+    /// listed in [`ErrorKind`]. Duplicate sections, duplicate options, and
+    /// forbidden `[DEFAULT]` headers take precedence over an earlier
+    /// [`ErrorKind::InvalidLine`].
     pub fn parse_with(input: &'input str, options: ParseOptions) -> Result<Self, Error> {
         let mut ini = Self {
             sections: IndexMap::default(),
@@ -52,7 +53,7 @@ impl<'input> Ini<'input> {
         let Some(name) = first.section_name() else {
             return Err(Error::new(ErrorKind::MissingSection, first.number));
         };
-        let mut section = ini.start_section(name, first.number)?;
+        let mut section = ini.start_section(name, first.number, options.default_section)?;
         let mut current_value: Option<&mut Cow<'input, str>> = None;
         let mut indent = 0;
         let mut first_invalid_line = None;
@@ -66,7 +67,7 @@ impl<'input> Ini<'input> {
             }
             indent = line.indent;
             if let Some(name) = line.section_name() {
-                section = ini.start_section(name, line.number)?;
+                section = ini.start_section(name, line.number, options.default_section)?;
                 current_value = None;
                 continue;
             }
@@ -134,9 +135,13 @@ impl<'input> Ini<'input> {
         &mut self,
         name: &'input str,
         line: usize,
+        default_section: DefaultSection,
     ) -> Result<&mut Properties<'input>, Error> {
         if name == "DEFAULT" {
-            return Ok(&mut self.defaults);
+            return match default_section {
+                DefaultSection::Inherit => Ok(&mut self.defaults),
+                DefaultSection::Reject => Err(Error::new(ErrorKind::ForbiddenDefaultSection, line)),
+            };
         }
         let Entry::Vacant(entry) = self.sections.entry(name) else {
             return Err(Error::new(ErrorKind::DuplicateSection, line));
