@@ -7,6 +7,8 @@ use std::fmt::{self, Display, Formatter};
 pub enum ErrorKind {
     /// An option or other non-comment content occurred before any section.
     MissingSection,
+    /// A `[DEFAULT]` header appeared when the parser was configured to reject it.
+    ForbiddenDefaultSection,
     /// A named section appeared more than once.
     DuplicateSection,
     /// An option appeared more than once in the same section after case normalization.
@@ -45,6 +47,7 @@ impl Display for Error {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let reason = match self.kind {
             ErrorKind::MissingSection => "expected a section header",
+            ErrorKind::ForbiddenDefaultSection => "[DEFAULT] section is not allowed",
             ErrorKind::DuplicateSection => "duplicate section",
             ErrorKind::DuplicateOption => "duplicate option",
             ErrorKind::InvalidLine => "invalid option or section header",

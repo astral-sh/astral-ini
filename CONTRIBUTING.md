@@ -35,7 +35,7 @@ measurements.
 
 | Target | Checks |
 | --- | --- |
-| `reader` | Newline normalization and error locations across all eight parser profiles |
+| `reader` | Newline normalization and error locations across all 16 parser profiles |
 | `lookup` | Section and option lookups agree with iteration, including inherited defaults and name normalization |
 | `python` | Arbitrary text against Python's defaults, section items, and error category and line |
 | `lookup_python` | Independently mutated documents, section names, and option names against Python's lookup results |
@@ -43,9 +43,10 @@ measurements.
 
 The byte-input targets replace invalid UTF-8 with U+FFFD before parsing: the
 library accepts Rust strings, so decoding invalid bytes is the caller's policy.
-The differential targets check all eight combinations of casing, delimiters,
-and newlines in a persistent Python process. The structured target generates
-at most 128 lines per input; this bounds fuzzing work, not the parser API.
+`reader` and `lookup` exercise both `[DEFAULT]` policies. The differential targets
+keep `[DEFAULT]` inheritance enabled and check all eight combinations of casing,
+delimiters, and newlines in a persistent Python process. The structured target
+generates at most 128 lines per input to bound fuzzing work.
 
 The seed corpus includes all Python conformance inputs, captured uv workloads,
 invalid UTF-8 sequences, lookup hits and misses, and grammar rules. Install a

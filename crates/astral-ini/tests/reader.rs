@@ -1,6 +1,6 @@
 //! Public reader contracts for Python packaging inputs.
 
-use astral_ini::{Error, ErrorKind, Ini, Newlines, ParseOptions, Section};
+use astral_ini::{DefaultSection, Error, ErrorKind, Ini, Newlines, ParseOptions, Section};
 
 #[test]
 fn universal_newlines_are_opt_in() -> Result<(), Error> {
@@ -33,6 +33,61 @@ fn entry_points() {
         [("Tool", "example:main"), ("tool", "example:other")]
     );
     assert_eq!(scripts.get("TOOL"), None);
+}
+
+#[test]
+fn entry_points_reject_default_headers() {
+    for (input, line) in [
+        ("[DEFAULT]", 1),
+        ("# comment\n\n[DEFAULT]\nTool=example:main\n", 3),
+        ("[plugins]\nTool=example:main\n[DEFAULT]\n", 3),
+        ("[plugins]\ninvalid\n[DEFAULT] trailing text\n", 3),
+    ] {
+        let error = Ini::parse_with(input, ParseOptions::ENTRY_POINTS)
+            .expect_err("entry points reject [DEFAULT] headers");
+        assert_eq!(
+            error.kind(),
+            ErrorKind::ForbiddenDefaultSection,
+            "{input:?}"
+        );
+        assert_eq!(error.line(), line, "{input:?}");
+        assert_eq!(
+            error.to_string(),
+            format!("[DEFAULT] section is not allowed at line {line}")
+        );
+    }
+}
+
+#[test]
+fn reject_only_explicit_default_headers() -> Result<(), Error> {
+    let options = ParseOptions {
+        default_section: DefaultSection::Reject,
+        ..ParseOptions::default()
+    };
+    let error = Ini::parse_with("[DEFAULT]\nx: first\n", options)
+        .expect_err("the explicit header is forbidden");
+    assert_eq!(error.kind(), ErrorKind::ForbiddenDefaultSection);
+
+    let input = "[default]\nx: first\n  [DEFAULT]\n[ DEFAULT ]\ny=second\n";
+    let ini = Ini::parse_with(input, options)?;
+    assert_eq!(ini.get("default", "x"), Some("first\n[DEFAULT]"));
+    assert_eq!(ini.get(" DEFAULT ", "y"), Some("second"));
+    assert_eq!(ini.defaults().iter().next(), None);
+    let defaults = ini.section("DEFAULT").expect("DEFAULT is always present");
+    assert_eq!(defaults.iter().next(), None);
+    Ok(())
+}
+
+#[test]
+fn entry_points_can_opt_into_inheritance() -> Result<(), Error> {
+    let options = ParseOptions {
+        default_section: DefaultSection::Inherit,
+        ..ParseOptions::ENTRY_POINTS
+    };
+    let ini = Ini::parse_with("[DEFAULT]\nTool=example:main\n[console_scripts]\n", options)?;
+    assert_eq!(ini.get("console_scripts", "Tool"), Some("example:main"));
+    assert_eq!(ini.get("console_scripts", "tool"), None);
+    Ok(())
 }
 
 #[test]
