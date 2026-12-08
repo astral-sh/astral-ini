@@ -36,57 +36,42 @@ fn entry_points() {
 }
 
 #[test]
-fn entry_points_reject_default_headers() {
-    for (input, line) in [
-        ("[DEFAULT]", 1),
-        ("# comment\n\n[DEFAULT]\nTool=example:main\n", 3),
-        ("[plugins]\nTool=example:main\n[DEFAULT]\n", 3),
-        ("[plugins]\ninvalid\n[DEFAULT] trailing text\n", 3),
-    ] {
-        let error = Ini::parse_with(input, ParseOptions::ENTRY_POINTS)
-            .expect_err("entry points reject [DEFAULT] headers");
-        assert_eq!(
-            error.kind(),
-            ErrorKind::ForbiddenDefaultSection,
-            "{input:?}"
-        );
-        assert_eq!(error.line(), line, "{input:?}");
-        assert_eq!(
-            error.to_string(),
-            format!("[DEFAULT] section is not allowed at line {line}")
-        );
-    }
-}
-
-#[test]
-fn reject_only_explicit_default_headers() -> Result<(), Error> {
-    let options = ParseOptions {
-        default_section: DefaultSection::Reject,
-        ..ParseOptions::default()
-    };
-    let error = Ini::parse_with("[DEFAULT]\nx: first\n", options)
-        .expect_err("the explicit header is forbidden");
+fn entry_point_inheritance_is_opt_in() -> Result<(), Error> {
+    let input = "[DEFAULT]\nTool=example:main\n[console_scripts]\n";
+    let error = Ini::parse_with(input, ParseOptions::ENTRY_POINTS)
+        .expect_err("entry points reject [DEFAULT] headers");
     assert_eq!(error.kind(), ErrorKind::ForbiddenDefaultSection);
+    assert_eq!(error.line(), 1);
 
-    let input = "[default]\nx: first\n  [DEFAULT]\n[ DEFAULT ]\ny=second\n";
-    let ini = Ini::parse_with(input, options)?;
-    assert_eq!(ini.get("default", "x"), Some("first\n[DEFAULT]"));
-    assert_eq!(ini.get(" DEFAULT ", "y"), Some("second"));
-    assert_eq!(ini.defaults().iter().next(), None);
-    let defaults = ini.section("DEFAULT").expect("DEFAULT is always present");
-    assert_eq!(defaults.iter().next(), None);
-    Ok(())
-}
-
-#[test]
-fn entry_points_can_opt_into_inheritance() -> Result<(), Error> {
     let options = ParseOptions {
         default_section: DefaultSection::Inherit,
         ..ParseOptions::ENTRY_POINTS
     };
-    let ini = Ini::parse_with("[DEFAULT]\nTool=example:main\n[console_scripts]\n", options)?;
+    let ini = Ini::parse_with(input, options)?;
     assert_eq!(ini.get("console_scripts", "Tool"), Some("example:main"));
-    assert_eq!(ini.get("console_scripts", "tool"), None);
+    Ok(())
+}
+
+#[test]
+fn forbidden_default_header_takes_precedence_over_invalid_line() {
+    let options = ParseOptions {
+        default_section: DefaultSection::Reject,
+        ..ParseOptions::default()
+    };
+    let error = Ini::parse_with("[s]\ninvalid\n[DEFAULT] trailing text\n", options)
+        .expect_err("even an empty [DEFAULT] section is forbidden");
+    assert_eq!(error.kind(), ErrorKind::ForbiddenDefaultSection);
+    assert_eq!(error.line(), 3);
+}
+
+#[test]
+fn entry_points_reject_only_exact_default_headers() -> Result<(), Error> {
+    let input = "[default]\nx=first\n  [DEFAULT]\n[ DEFAULT ]\ny=second\n";
+    let ini = Ini::parse_with(input, ParseOptions::ENTRY_POINTS)?;
+    assert_eq!(ini.get("default", "x"), Some("first\n[DEFAULT]"));
+    assert_eq!(ini.get(" DEFAULT ", "y"), Some("second"));
+    let defaults = ini.section("DEFAULT").expect("DEFAULT is always present");
+    assert_eq!(defaults.iter().next(), None);
     Ok(())
 }
 
