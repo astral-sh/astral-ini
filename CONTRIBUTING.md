@@ -86,15 +86,19 @@ this repository's `release.yml` workflow and `release` environment. Crates.io
 authentication uses OIDC; this repository does not need a `CARGO_REGISTRY_TOKEN`
 secret.
 
+Enable the `openai_automations` repository property for OpenAI OIDC through
+[github-policies](https://github.com/astral-sh/github-policies).
+
 Give the existing `astral-automations-bot` and `astral-releases-bot` GitHub Apps
 access to this repository. Create an `automations` environment restricted to
 `main` and configure these secrets:
 
-| Environment   | Secret                 | Value                                                     |
-| ------------- | ---------------------- | --------------------------------------------------------- |
-| `automations` | `STS_API_URL`          | Astral's automation-broker base URL, without `/exchange`. |
-| `automations` | `OPENAI_API_KEY`       | An API key for the Codex changelog rewrite.               |
-| `release`     | `RELEASES_STS_API_URL` | Astral's release-broker base URL, without `/exchange`.    |
+| Environment   | Secret                        | Value                                                     |
+| ------------- | ----------------------------- | --------------------------------------------------------- |
+| `automations` | `STS_API_URL`                 | Astral's automation-broker base URL, without `/exchange`. |
+| `automations` | `OPENAI_IDENTITY_PROVIDER_ID` | OpenAI's GitHub OIDC identity provider ID.                |
+| `automations` | `OPENAI_SERVICE_ACCOUNT_ID`   | OpenAI service account ID for the changelog rewrite.      |
+| `release`     | `RELEASES_STS_API_URL`        | Astral's release-broker base URL, without `/exchange`.    |
 
 The brokers read `.github/secure-token-service.json` and
 `.github/secure-token-service-release.json` from `main`, so merge these policies
